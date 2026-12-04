@@ -1,0 +1,11 @@
+.env
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+storage/
+dataset/processed/*
+!dataset/processed/README.md
+dataset/raw/*
+!dataset/raw/README.md

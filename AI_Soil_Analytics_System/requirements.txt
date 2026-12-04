@@ -1,0 +1,10 @@
+# Runtime dependencies (tested with Python 3.12; Python 3.10-3.13 should work)
+fastapi==0.115.6
+pydantic==2.10.4
+uvicorn==0.34.0
+python-multipart==0.0.20
+SQLAlchemy==2.0.36
+psycopg2-binary==2.9.10
+opencv-python-headless==4.10.0.84
+numpy==2.1.3
+python-dotenv==1.0.1
