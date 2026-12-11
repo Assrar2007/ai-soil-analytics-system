@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 960" width="1240" height="960" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b6257"/>
+    </marker>
+    <marker id="aStop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9a4a32"/>
+    </marker>
+  </defs>
+
+  <rect width="1240" height="960" fill="#f4f3ee"/>
+
+  <text x="40" y="46" font-size="25" font-weight="700" fill="#2b221b">Data Flow — from input to advice</text>
+  <text x="40" y="72" font-size="14" fill="#6b6257">Two inputs enter the system. They stay separate until the fusion step, and only one of them carries nutrient values.</text>
+
+  <!-- ======= LANE A : IMAGE ======= -->
+  <rect x="36" y="96" width="560" height="430" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="36" y="96" width="560" height="32" rx="10" fill="#5f4734"/>
+  <rect x="36" y="118" width="560" height="10" fill="#5f4734"/>
+  <text x="52" y="118" font-size="13.5" font-weight="700" fill="#ffffff">A — Soil photograph</text>
+
+  <rect x="56" y="144" width="240" height="40" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="68" y="161" font-size="12" font-weight="600" fill="#2b221b">1. Capture or choose a file</text>
+  <text x="68" y="176" font-size="10.5" fill="#6b6257">getUserMedia camera · JPEG / PNG</text>
+
+  <rect x="316" y="144" width="260" height="40" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="328" y="161" font-size="12" font-weight="600" fill="#2b221b">2. Validate — 8 server-side checks</text>
+  <text x="328" y="176" font-size="10.5" fill="#6b6257">type · size · dimensions · decodability</text>
+
+  <rect x="56" y="206" width="520" height="52" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="68" y="224" font-size="12" font-weight="600" fill="#2b221b">3. OpenCV preprocessing — pipeline version 2.0</text>
+  <text x="68" y="240" font-size="10.5" fill="#6b6257">EXIF orientation (read explicitly) → resize + centre crop 512×512 → bilateral denoise</text>
+  <text x="68" y="253" font-size="10.5" fill="#6b6257">→ GrabCut background removal → CLAHE on the LAB lightness channel</text>
+
+  <rect x="56" y="278" width="250" height="44" rx="6" fill="#eef1f3" stroke="#cdd7dd"/>
+  <text x="68" y="296" font-size="12" font-weight="600" fill="#2b221b">4a. Store four variants</text>
+  <text x="68" y="312" font-size="10.5" fill="#6b6257">original · processed · segmented · comparison</text>
+
+  <rect x="326" y="278" width="250" height="44" rx="6" fill="#eef1f3" stroke="#cdd7dd"/>
+  <text x="338" y="296" font-size="12" font-weight="600" fill="#2b221b">4b. Record colour + quality</text>
+  <text x="338" y="312" font-size="10.5" fill="#6b6257">mean BGR, sharpness, exposure → database</text>
+
+  <rect x="56" y="344" width="520" height="56" rx="6" fill="#e9eff0" stroke="#c6d2d6"/>
+  <text x="68" y="362" font-size="12" font-weight="600" fill="#2b221b">5. Soil-type CNN — ResNet-50 / EfficientNet-B0</text>
+  <text x="68" y="378" font-size="10.5" fill="#6b6257">Would classify soil TYPE (alluvial, black, laterite, red …) and produce a Grad-CAM heat map.</text>
+  <text x="68" y="392" font-size="10.5" font-weight="600" fill="#9a4a32">Ships with no weights → returns available: false. Grad-CAM returns HTTP 409.</text>
+
+  <rect x="56" y="420" width="520" height="40" rx="6" fill="#f7eeea" stroke="#e2c7bb"/>
+  <text x="68" y="438" font-size="12" font-weight="700" fill="#9a4a32">This lane never produces a nutrient value.</text>
+  <text x="68" y="453" font-size="10.5" fill="#6b6257">No N, P, K, pH, organic matter or moisture is estimated from any image, at any step.</text>
+
+  <text x="56" y="484" font-size="10.5" fill="#8a7f72">Colour bands shown on the dashboard are measured average colour. They depend on lighting</text>
+  <text x="56" y="498" font-size="10.5" fill="#8a7f72">and are presented as a record of the photograph, never as a nutrient reading.</text>
+
+  <!-- ======= LANE B : SOIL TEST ======= -->
+  <rect x="644" y="96" width="560" height="430" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="644" y="96" width="560" height="32" rx="10" fill="#36603a"/>
+  <rect x="644" y="118" width="560" height="10" fill="#36603a"/>
+  <text x="660" y="118" font-size="13.5" font-weight="700" fill="#ffffff">B — Soil test values (the only source of nutrient data)</text>
+
+  <rect x="664" y="144" width="520" height="40" rx="6" fill="#eef3ec" stroke="#cfd6c6"/>
+  <text x="676" y="161" font-size="12" font-weight="600" fill="#2b221b">1. Farmer enters laboratory or kit readings</text>
+  <text x="676" y="176" font-size="10.5" fill="#6b6257">nitrogen · phosphorus · potassium · pH · organic matter · moisture, against a farm</text>
+
+  <rect x="664" y="196" width="520" height="40" rx="6" fill="#eef3ec" stroke="#cfd6c6"/>
+  <text x="676" y="213" font-size="12" font-weight="600" fill="#2b221b">2. Validate and store</text>
+  <text x="676" y="228" font-size="10.5" fill="#6b6257">range checks in the API, CHECK constraints in PostgreSQL</text>
+
+  <rect x="664" y="248" width="250" height="60" rx="6" fill="#e9eff0" stroke="#c6d2d6"/>
+  <text x="676" y="266" font-size="12" font-weight="600" fill="#2b221b">3a. Deficiency model</text>
+  <text x="676" y="282" font-size="10.5" fill="#6b6257">HistGradientBoosting, 6 classes</text>
+  <text x="676" y="296" font-size="10.5" font-weight="600" fill="#9a4a32">trained on synthetic data</text>
+
+  <rect x="934" y="248" width="250" height="60" rx="6" fill="#e9eff0" stroke="#c6d2d6"/>
+  <text x="946" y="266" font-size="12" font-weight="600" fill="#2b221b">3b. SHAP explanation</text>
+  <text x="946" y="282" font-size="10.5" fill="#6b6257">per-feature contribution</text>
+  <text x="946" y="296" font-size="10.5" fill="#6b6257">cached explainer, ~2 ms</text>
+
+  <rect x="664" y="320" width="250" height="52" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="676" y="338" font-size="12" font-weight="600" fill="#2b221b">4a. Threshold interpretation</text>
+  <text x="676" y="354" font-size="10.5" fill="#6b6257">published low / medium / high bands</text>
+  <text x="676" y="367" font-size="10.5" fill="#6b6257">rules and arithmetic, not a model</text>
+
+  <rect x="934" y="320" width="250" height="52" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="946" y="338" font-size="12" font-weight="600" fill="#2b221b">4b. Soil health score</text>
+  <text x="946" y="354" font-size="10.5" fill="#6b6257">0–100, weighted components</text>
+  <text x="946" y="367" font-size="10.5" fill="#6b6257">each component shown separately</text>
+
+  <rect x="664" y="384" width="520" height="76" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="676" y="402" font-size="12" font-weight="600" fill="#2b221b">5. Trends — only when a farm has two or more readings</text>
+  <text x="676" y="418" font-size="10.5" fill="#6b6257">Least-squares slope per measure, with a per-measure noise floor so sampling variation is not called a trend.</text>
+  <text x="676" y="432" font-size="10.5" fill="#6b6257">Direction is judged against an ideal, not upward: pH moving away from neutral counts as declining.</text>
+  <text x="676" y="447" font-size="10.5" fill="#6b6257">Produces severity-sorted alerts and a condition summary for the field.</text>
+
+  <text x="664" y="484" font-size="10.5" fill="#8a7f72">The model reports a confidence. That is its certainty in its own output —</text>
+  <text x="664" y="498" font-size="10.5" fill="#8a7f72">not evidence the output is correct, and not a measure of real-soil accuracy.</text>
+
+  <!-- ======= FUSION ======= -->
+  <rect x="340" y="560" width="560" height="104" rx="10" fill="#ffffff" stroke="#c9a88f" stroke-width="2"/>
+  <rect x="340" y="560" width="560" height="32" rx="10" fill="#8a5a3b"/>
+  <rect x="340" y="582" width="560" height="10" fill="#8a5a3b"/>
+  <text x="356" y="582" font-size="13.5" font-weight="700" fill="#ffffff">6. Hybrid fusion — the gate</text>
+  <text x="360" y="612" font-size="11.5" fill="#6b6257">Combines the two predictions, weighted by how reliable each one is. Image influence is capped at 0.35.</text>
+  <text x="360" y="630" font-size="11.5" font-weight="600" fill="#9a4a32">Refuses to fuse when the image model has no weights, OR when it exists but was not trained on real data.</text>
+  <text x="360" y="648" font-size="11.5" fill="#6b6257">On refusal: reliability 0, the soil-test prediction passes through unchanged, and the screen states the reason.</text>
+
+  <!-- ======= OUTPUTS ======= -->
+  <rect x="36" y="700" width="1168" height="150" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="36" y="700" width="1168" height="32" rx="10" fill="#2b221b"/>
+  <rect x="36" y="722" width="1168" height="10" fill="#2b221b"/>
+  <text x="52" y="722" font-size="13.5" font-weight="700" fill="#ffffff">7. Recommendation and output</text>
+
+  <rect x="56" y="748" width="270" height="86" rx="6" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="68" y="766" font-size="12" font-weight="600" fill="#2b221b">Crop ranking</text>
+  <text x="68" y="782" font-size="10.5" fill="#6b6257">16 crops, six weighted factors:</text>
+  <text x="68" y="796" font-size="10.5" fill="#6b6257">nutrients .32 · pH .30 · water .15</text>
+  <text x="68" y="810" font-size="10.5" fill="#6b6257">organic .10 · moisture .08 · season .05</text>
+  <text x="68" y="826" font-size="10.5" fill="#6b6257">Each crop carries its reasons.</text>
+
+  <rect x="342" y="748" width="270" height="86" rx="6" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="354" y="766" font-size="12" font-weight="600" fill="#2b221b">Fertiliser plan</text>
+  <text x="354" y="782" font-size="10.5" fill="#6b6257">Requirement adjusted for the soil, then</text>
+  <text x="354" y="796" font-size="10.5" fill="#6b6257">DAP meets P first — its 18% N is</text>
+  <text x="354" y="810" font-size="10.5" fill="#6b6257">subtracted before urea is calculated.</text>
+  <text x="354" y="826" font-size="10.5" fill="#6b6257">Bags always round up. 3-stage schedule.</text>
+
+  <rect x="628" y="748" width="270" height="86" rx="6" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="640" y="766" font-size="12" font-weight="600" fill="#2b221b">Soil improvement</text>
+  <text x="640" y="782" font-size="10.5" fill="#6b6257">Lime for acidity, manure for organic</text>
+  <text x="640" y="796" font-size="10.5" fill="#6b6257">matter, mulching for moisture —</text>
+  <text x="640" y="810" font-size="10.5" fill="#6b6257">each with the reason it is advised</text>
+  <text x="640" y="826" font-size="10.5" fill="#6b6257">and a severity.</text>
+
+  <rect x="914" y="748" width="270" height="86" rx="6" fill="#efe6d8" stroke="#d8c7a8"/>
+  <text x="926" y="766" font-size="12" font-weight="600" fill="#2b221b">Delivery</text>
+  <text x="926" y="782" font-size="10.5" fill="#6b6257">Screens in en · hi · kn · ta</text>
+  <text x="926" y="796" font-size="10.5" fill="#6b6257">PDF report (ReportLab)</text>
+  <text x="926" y="810" font-size="10.5" fill="#6b6257">Read aloud by device voices</text>
+  <text x="926" y="826" font-size="10.5" fill="#6b6257">Offline shell; /api never cached</text>
+
+  <!-- ======= Arrows ======= -->
+  <line x1="296" y1="164" x2="314" y2="164" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="316" y1="188" x2="316" y2="204" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="316" y1="262" x2="316" y2="276" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="316" y1="326" x2="316" y2="342" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+
+  <line x1="924" y1="188" x2="924" y2="194" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="924" y1="240" x2="924" y2="246" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="924" y1="312" x2="924" y2="318" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="924" y1="376" x2="924" y2="382" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- lanes into fusion -->
+  <path d="M540,464 L540,534 L440,534 L440,558" fill="none" stroke="#9a4a32" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#aStop)"/>
+  <text x="300" y="552" font-size="11" font-weight="600" fill="#9a4a32">image prediction — currently unavailable</text>
+
+  <path d="M924,464 L924,534 L800,534 L800,558" fill="none" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+  <text x="940" y="530" font-size="11" fill="#6b6257">soil-test prediction</text>
+
+  <line x1="620" y1="664" x2="620" y2="698" stroke="#6b6257" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- ======= footer ======= -->
+  <text x="36" y="892" font-size="11.5" fill="#8a7f72">Solid arrow: a path that runs today.   Dashed red arrow: a path that is implemented but inactive, because the soil-type CNN ships without weights.</text>
+  <text x="36" y="912" font-size="11.5" fill="#8a7f72">Steps 3a and 3b of lane B run on every analysis request and cost about 126 ms together with the database reads (docs/LOAD_TESTING.md).</text>
+  <text x="36" y="936" font-size="11.5" fill="#6b6257" font-weight="600">Every output in step 7 is produced from lane B alone. Nothing a farmer acts on is derived from a photograph.</text>
+</svg>

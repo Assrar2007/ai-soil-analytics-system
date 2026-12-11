@@ -45,6 +45,8 @@ class ValidatedImage:
     width: int
     height: int
     sha256: str
+    exif_orientation: int | None = None     # 1-8 as stored in the file, or None
+    orientation_applied: str = "none"       # the transform used to upright the image
     checks: list[str] = field(default_factory=list)
 
 
@@ -66,6 +68,100 @@ def detect_format(data: bytes) -> str | None:
     if data[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftypavif"):
         return "heic/avif"
     return None
+
+
+# EXIF orientation -> how the stored pixels must be transformed to appear upright.
+ORIENTATION_NAMES = {
+    1: "none",
+    2: "mirror horizontal",
+    3: "rotate 180\u00b0",
+    4: "mirror vertical",
+    5: "transpose (mirror + rotate 270\u00b0)",
+    6: "rotate 90\u00b0 clockwise",
+    7: "transverse (mirror + rotate 90\u00b0)",
+    8: "rotate 90\u00b0 anticlockwise",
+}
+
+
+def read_exif_orientation(data: bytes, fmt: str) -> int | None:
+    """Read the EXIF Orientation tag (0x0112) from a JPEG's APP1 segment.
+
+    Returns 1-8, or None when the file carries no orientation. Phone cameras
+    usually store the sensor's raw pixels and record the rotation here instead of
+    rotating the pixels, so a portrait photo arrives sideways unless this is
+    applied. Hand-rolled rather than taken from a library so the behaviour does
+    not change silently with an OpenCV or Pillow upgrade.
+    """
+    if fmt != "jpeg":
+        return None
+    i = 2
+    try:
+        while i + 4 <= len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            if marker == 0xDA or marker == 0xD9:   # start of scan / end: no EXIF beyond here
+                return None
+            seg_len = struct.unpack(">H", data[i + 2:i + 4])[0]
+            segment = data[i + 4:i + 2 + seg_len]
+            if marker == 0xE1 and segment[:6] == b"Exif\x00\x00":
+                return _orientation_from_tiff(segment[6:])
+            i += 2 + seg_len
+    except (struct.error, IndexError):
+        return None
+    return None
+
+
+def _orientation_from_tiff(tiff: bytes) -> int | None:
+    if len(tiff) < 8:
+        return None
+    if tiff[:2] == b"II":
+        endian = "<"
+    elif tiff[:2] == b"MM":
+        endian = ">"
+    else:
+        return None
+    try:
+        offset = struct.unpack(endian + "I", tiff[4:8])[0]
+        if offset + 2 > len(tiff):
+            return None
+        count = struct.unpack(endian + "H", tiff[offset:offset + 2])[0]
+        for n in range(count):
+            entry = offset + 2 + n * 12
+            if entry + 12 > len(tiff):
+                return None
+            tag, typ = struct.unpack(endian + "HH", tiff[entry:entry + 4])
+            if tag == 0x0112 and typ == 3:
+                value = struct.unpack(endian + "H", tiff[entry + 8:entry + 10])[0]
+                return value if 1 <= value <= 8 else None
+    except struct.error:
+        return None
+    return None
+
+
+def apply_orientation(image: np.ndarray, orientation: int | None) -> tuple[np.ndarray, str]:
+    """Rotate/flip the pixels so the image appears the right way up."""
+    if orientation in (None, 1):
+        return image, "none"
+    if orientation == 2:
+        return cv2.flip(image, 1), ORIENTATION_NAMES[2]
+    if orientation == 3:
+        return cv2.rotate(image, cv2.ROTATE_180), ORIENTATION_NAMES[3]
+    if orientation == 4:
+        return cv2.flip(image, 0), ORIENTATION_NAMES[4]
+    if orientation == 5:
+        return cv2.transpose(image), ORIENTATION_NAMES[5]
+    if orientation == 6:
+        return cv2.rotate(image, cv2.ROTATE_90_CLOCKWISE), ORIENTATION_NAMES[6]
+    if orientation == 7:
+        return cv2.flip(cv2.transpose(image), 0), ORIENTATION_NAMES[7]
+    if orientation == 8:
+        return cv2.rotate(image, cv2.ROTATE_90_COUNTERCLOCKWISE), ORIENTATION_NAMES[8]
+    return image, "none"
 
 
 def header_dimensions(data: bytes, fmt: str) -> tuple[int, int] | None:
@@ -150,9 +246,20 @@ def validate_image_bytes(data: bytes | None, filename: str | None, *, max_bytes:
     checks.append("File is complete (end-of-image marker present)")
 
     buffer = np.frombuffer(data, dtype=np.uint8)
-    image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)  # always 3-channel BGR (alpha/greyscale converted)
+    # IMREAD_IGNORE_ORIENTATION: decode the stored pixels as they are. OpenCV would
+    # otherwise apply EXIF rotation itself, silently and differently across versions.
+    # The rotation is applied below instead, so it is explicit and recorded.
+    image = cv2.imdecode(buffer, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if image is None or image.size == 0:
         raise ImageValidationError(422, "The file could not be decoded as an image. It may be corrupted.", "decodable")
+
+    orientation = read_exif_orientation(data, fmt)
+    image, orientation_applied = apply_orientation(image, orientation)
+    if orientation_applied != "none":
+        checks.append(f"EXIF orientation {orientation} corrected: {orientation_applied}")
+    elif orientation == 1:
+        checks.append("EXIF orientation is 1 (already upright)")
+
     height, width = image.shape[:2]
     checks.append(f"OpenCV decoded the pixels ({width}x{height})")
 
@@ -165,5 +272,6 @@ def validate_image_bytes(data: bytes | None, filename: str | None, *, max_bytes:
 
     return ValidatedImage(
         image=image, data=data, filename=filename, extension=ext, image_format=fmt,
-        width=width, height=height, sha256=hashlib.sha256(data).hexdigest(), checks=checks,
+        width=width, height=height, sha256=hashlib.sha256(data).hexdigest(),
+        exif_orientation=orientation, orientation_applied=orientation_applied, checks=checks,
     )

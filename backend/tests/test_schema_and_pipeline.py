@@ -15,7 +15,7 @@ SCHEMA = Path(__file__).resolve().parents[2] / "database" / "schema.sql"
 def _columns(conn, schema):
     rows = conn.execute(text(
         "SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns "
-        "WHERE table_schema = :s AND table_name IN ('farmers','soil_tests','soil_images') ORDER BY 1, 2"), {"s": schema}).all()
+        "WHERE table_schema = :s AND table_name IN ('farmers','farms','soil_tests','soil_images') ORDER BY 1, 2"), {"s": schema}).all()
     return [tuple(r) for r in rows]
 
 
@@ -39,7 +39,8 @@ def test_schema_sql_matches_orm():
         cons_orm = _constraints(conn, "public")
         conn.execute(text("DROP SCHEMA schema_sql_check CASCADE"))
     assert from_sql == from_orm
-    assert len(from_sql) == 7 + 14 + 18
+    # farmers 7, farms 12, soil_tests 15, soil_images 19
+    assert len(from_sql) == 7 + 12 + 15 + 19
     assert cons_sql == cons_orm
 
 

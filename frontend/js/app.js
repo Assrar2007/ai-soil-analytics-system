@@ -15,10 +15,39 @@ const ICONS = {
   test: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7.5 14h9"/></svg>',
   upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>',
   history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  farm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18"/><path d="M5 20v-8l7-5 7 5v8"/><path d="M10 20v-5h4v5"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h3l2-2h8l2 2h3v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  advisory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21c0-5 2.5-8 7-9-1 5-3.5 8-7 9z"/><path d="M12 21c0-4-2-6.5-6-7.5 1 4.5 2.8 6.8 6 7.5z"/><path d="M12 21v-7"/></svg>',
+  trends: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19h16"/><path d="M4 15l4.5-5 3.5 3 4-6 4 4.5"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg>',
   docs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 4h8l4 4v12H8z"/><path d="M4 8v12h4"/><path d="M11 12h6M11 16h6"/></svg>',
 };
 
 const state = { farmer: null, health: null, healthTimer: null };
+
+/* Page functions fetch their data asynchronously. If the person navigates while
+   a fetch is still in flight, the slower, older page would otherwise write its
+   markup into the new page's container — the farm form showed the dashboard's
+   content under the farm form's breadcrumbs. Every render takes the next
+   sequence number; a page that is no longer the current one drops its write. */
+let renderSeq = 0;
+
+function stale(seq) { return seq !== renderSeq; }
+
+
+
+/* The live camera stream, held outside the page so it can always be stopped —
+   leaving it running would keep the camera light on after navigating away. */
+let activeCameraStream = null;
+
+function stopActiveCamera() {
+  if (activeCameraStream) {
+    activeCameraStream.getTracks().forEach((track) => track.stop());
+    activeCameraStream = null;
+  }
+}
+window.addEventListener("hashchange", stopActiveCamera);
+window.addEventListener("pagehide", stopActiveCamera);
 
 /* ---------- helpers ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -172,10 +201,14 @@ async function refreshHealth() {
 /* ---------- Shell ---------- */
 function shell(active, crumbs, inner) {
   const nav = [
-    ["dashboard", "#/dashboard", "Dashboard", ICONS.dashboard],
-    ["test", "#/tests/new", "New soil test", ICONS.test],
-    ["upload", "#/upload", "Upload soil image", ICONS.upload],
-    ["history", "#/history", "History", ICONS.history],
+    ["dashboard", "#/dashboard", t("nav.dashboard"), ICONS.dashboard],
+    ["farms", "#/farms", t("nav.farms"), ICONS.farm],
+    ["test", "#/tests/new", t("nav.test"), ICONS.test],
+    ["upload", "#/upload", t("nav.upload"), ICONS.upload],
+    ["advisory", "#/advisory", t("nav.advisory"), ICONS.advisory],
+    ["trends", "#/trends", t("nav.trends"), ICONS.trends],
+    ["history", "#/history", t("nav.history"), ICONS.history],
+    ["settings", "#/settings", t("nav.settings"), ICONS.settings],
   ];
   return `
   <div class="shell">
@@ -190,7 +223,7 @@ function shell(active, crumbs, inner) {
       </nav>
       <div class="sidebar-foot">
         <div><strong>${esc(state.farmer.full_name)}</strong>${esc(state.farmer.email)}</div>
-        <button class="link-btn" id="logout-btn" type="button">Log out</button>
+        <button class="link-btn" id="logout-btn" type="button">${t("nav.logout")}</button>
       </div>
     </aside>
     <div class="main">
@@ -209,6 +242,10 @@ function mountShell(active, crumbs, inner) {
   $("#logout-btn").addEventListener("click", async () => {
     try { await api("/api/auth/logout", { method: "POST" }); } catch { /* ignore */ }
     state.farmer = null;
+    // A shared phone must not leave one farmer's cached screens for the next
+    // person who opens the app.
+    if (typeof clearOfflineCaches === "function") await clearOfflineCaches();
+    if (typeof stopSpeaking === "function") stopSpeaking();
     toast("Logged out.");
     go("#/login");
   });
@@ -309,11 +346,13 @@ function showFieldErrors(form, errors = []) {
 
 /* ---------- Dashboard ---------- */
 async function dashboardPage() {
+  const seq = renderSeq;
   mountShell("dashboard", "Dashboard", `<div class="loading">Loading your records…</div>`);
   let summary, images;
   try {
     [summary, images] = await Promise.all([api("/api/dashboard/summary"), api("/api/images?limit=40")]);
   } catch (err) {
+    if (stale(seq)) return;
     $("#content").innerHTML = errorBlock(err, "#/dashboard");
     return;
   }
@@ -326,6 +365,7 @@ async function dashboardPage() {
   const rows = MEASURES.map((m) => `<tr><td><span class="measure-key" style="background:${m.color}"></span>${m.label}</td>
       <td class="num">${fmt(avg[m.key].average)}</td><td class="num">${fmt(avg[m.key].minimum)}</td><td class="num">${fmt(avg[m.key].maximum)}</td><td class="muted">${m.unit}</td></tr>`).join("");
 
+  if (stale(seq)) return;
   $("#content").innerHTML = `
     <div class="page-head">
       <div><h1>Hello, ${esc(summary.farmer.full_name.split(" ")[0])}</h1><p>Your soil tests and soil photos at a glance.</p></div>
@@ -336,6 +376,7 @@ async function dashboardPage() {
       <div class="record-body">
         <div><h2>Soil colour record</h2><p>Each band is the average colour OpenCV measured in one uploaded photo (newest first). Colour depends on lighting and is not a nutrient measurement.</p></div>
         <div class="counts">
+          <div class="count"><b>${summary.farm_count}</b><small>Farms</small></div>
           <div class="count"><b>${summary.soil_test_count}</b><small>Soil tests</small></div>
           <div class="count"><b>${summary.image_count}</b><small>Soil images</small></div>
           <div class="count"><b>${summary.linked_image_count}</b><small>Images linked to a test</small></div>
@@ -348,8 +389,8 @@ async function dashboardPage() {
           <div class="panel-head"><h2>Recent soil tests</h2><a href="#/history">View all</a></div>
           ${summary.recent_tests.length ? `<div class="table-scroll"><table>
             <thead><tr><th>Sample</th><th>Date</th><th class="num">N</th><th class="num">P</th><th class="num">K</th><th class="num">pH</th></tr></thead>
-            <tbody>${summary.recent_tests.map((t) => `<tr class="clickable" data-href="#/tests/${t.id}" tabindex="0">
-              <td>${esc(t.sample_label)}</td><td>${fmtDate(t.sample_date)}</td><td class="num">${fmt(t.nitrogen)}</td><td class="num">${fmt(t.phosphorus)}</td><td class="num">${fmt(t.potassium)}</td><td class="num">${fmt(t.ph)}</td></tr>`).join("")}</tbody></table></div>`
+            <tbody>${summary.recent_tests.map((st) => `<tr class="clickable" data-href="#/tests/${st.id}" tabindex="0">
+              <td>${esc(st.sample_label)}</td><td>${fmtDate(st.sample_date)}</td><td class="num">${fmt(st.nitrogen)}</td><td class="num">${fmt(st.phosphorus)}</td><td class="num">${fmt(st.potassium)}</td><td class="num">${fmt(st.ph)}</td></tr>`).join("")}</tbody></table></div>`
             : `<div class="empty-state">No soil tests yet.<br><a class="btn" href="#/tests/new">Record your first soil test</a></div>`}
         </section>
         <section class="panel">
@@ -378,16 +419,245 @@ function bindRowLinks() {
   });
 }
 
+
+/* ---------- Farms ---------- */
+const IRRIGATION = ["rainfed", "canal", "borewell", "well", "drip", "sprinkler", "tank", "other"];
+
+function farmSubtitle(f) {
+  const where = [f.village, f.district, f.state].filter(Boolean).join(", ");
+  const bits = [];
+  if (where) bits.push(where);
+  if (f.area_acres) bits.push(`${fmt(f.area_acres)} acres`);
+  if (f.irrigation_source) bits.push(f.irrigation_source);
+  return bits.join(" · ");
+}
+
+async function farmsPage(params) {
+  const seq = renderSeq;
+  mountShell("farms", "My farms", `<div class="loading">Loading your farms…</div>`);
+  const search = params.get("q") || "";
+  let data;
+  try {
+    data = await api(`/api/farms?limit=100${search ? `&search=${encodeURIComponent(search)}` : ""}`);
+  } catch (err) { if (stale(seq)) return; $("#content").innerHTML = errorBlock(err, "#/farms"); return; }
+
+  if (stale(seq)) return;
+  $("#content").innerHTML = `
+    <div class="page-head">
+      <div><h1>My farms</h1><p>Each farm is a field or plot. Soil tests and photos are recorded against it.</p></div>
+      <div class="btn-row"><a class="btn" href="#/farms/new">Add a farm</a></div>
+    </div>
+    <div class="toolbar">
+      <input type="search" id="farm-q" placeholder="Search name, village or district" value="${esc(search)}" aria-label="Search farms">
+      <span class="muted" style="margin-left:auto">${data.total} farm${data.total === 1 ? "" : "s"}</span>
+    </div>
+    <div id="farm-list"></div>`;
+
+  let timer;
+  $("#farm-q").addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const q = $("#farm-q").value.trim();
+      go(`#/farms${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    }, 400);
+  });
+
+  $("#farm-list").innerHTML = data.items.length
+    ? `<div class="thumbs" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${data.items.map((f) => `
+        <a class="panel" href="#/farms/${f.id}" style="text-decoration:none;color:inherit;display:block">
+          <h3>${esc(f.name)}</h3>
+          <p class="muted" style="margin:4px 0 12px;font-size:13.5px">${esc(farmSubtitle(f)) || "No location recorded"}</p>
+          <div class="counts" style="gap:22px">
+            <div class="count"><b>${f.soil_test_count}</b><small>Soil tests</small></div>
+            <div class="count"><b>${f.image_count}</b><small>Images</small></div>
+          </div>
+          ${f.latest_sample_date ? `<p class="muted" style="margin:12px 0 0;font-size:13px">Last sampled ${fmtDate(f.latest_sample_date)}</p>` : ""}
+        </a>`).join("")}</div>`
+    : `<div class="panel empty-state">${search ? `No farms match “${esc(search)}”.`
+        : `No farms yet. Add the fields you work so soil tests can be recorded against them.<br><a class="btn" href="#/farms/new">Add your first farm</a>`}</div>`;
+}
+
+async function farmFormPage(id) {
+  const seq = renderSeq;
+  const editing = Boolean(id);
+  mountShell("farms", editing ? `<a href="#/farms">My farms</a> / Edit` : `<a href="#/farms">My farms</a> / Add a farm`,
+    `<div class="loading">Loading…</div>`);
+  let farm = null;
+  if (editing) {
+    try { farm = (await api(`/api/farms/${id}`)).farm; } catch (err) { if (stale(seq)) return; $("#content").innerHTML = errorBlock(err); return; }
+  }
+  const v = (k) => (farm ? farm[k] ?? "" : "");
+  if (stale(seq)) return;
+  $("#content").innerHTML = `
+    <div class="page-head"><div><h1>${editing ? `Edit ${esc(farm.name)}` : "Add a farm"}</h1>
+      <p>Only the name is required. Everything else helps later when crops and fertiliser are recommended.</p></div></div>
+    <form class="panel" id="farm-form" novalidate>
+      <div id="form-error"></div>
+      <fieldset>
+        <legend>Farm</legend>
+        <div class="grid cols-2">
+          ${field("name", "Farm name", "text", { value: v("name"), required: true, hint: "e.g. North field", attrs: { maxlength: 80 } })}
+          ${field("area_acres", "Area", "number", { value: v("area_acres"), unit: "acres", attrs: { step: "any", min: 0.01, max: 100000, inputmode: "decimal" } })}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Location</legend>
+        <div class="grid cols-3">
+          ${field("village", "Village", "text", { value: v("village"), attrs: { maxlength: 120 } })}
+          ${field("district", "District", "text", { value: v("district"), attrs: { maxlength: 120 } })}
+          ${field("state", "State", "text", { value: v("state"), attrs: { maxlength: 120 } })}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Conditions</legend>
+        <div class="grid cols-2">
+          ${field("soil_type", "Soil type as you know it", "text", { value: v("soil_type"), hint: "e.g. black, red, alluvial", attrs: { maxlength: 60 } })}
+          <div class="field" data-field="irrigation_source">
+            <label for="f-irrigation_source">Irrigation source</label>
+            <select id="f-irrigation_source" name="irrigation_source" autocomplete="off">
+              <option value="">Not recorded</option>
+              ${IRRIGATION.map((o) => `<option value="${o}" ${v("irrigation_source") === o ? "selected" : ""}>${o}</option>`).join("")}
+            </select>
+            <span class="field-error" id="e-irrigation_source" role="alert"></span>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset>${field("notes", "Notes (optional)", "textarea", { value: v("notes"), attrs: { maxlength: 1000 } })}</fieldset>
+      <div class="btn-row">
+        <button class="btn" type="submit">${editing ? "Save changes" : "Add farm"}</button>
+        <a class="btn secondary" href="${editing ? `#/farms/${id}` : "#/farms"}">Cancel</a>
+      </div>
+    </form>`;
+
+  const form = $("#farm-form");
+  const select = $("#f-irrigation_source");
+  const chosen = v("irrigation_source") || "";
+  select.value = chosen;
+  requestAnimationFrame(() => { if (select.value !== chosen) select.value = chosen; });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearErrors(form);
+    $("#form-error").innerHTML = "";
+    const raw = Object.fromEntries(new FormData(form).entries());
+    if (!String(raw.name || "").trim()) {
+      showFieldErrors(form, [{ field: "name", message: "Farm name is required" }]);
+      return;
+    }
+    const body = {
+      name: raw.name,
+      village: raw.village || null, district: raw.district || null, state: raw.state || null,
+      soil_type: raw.soil_type || null, irrigation_source: select.value || null,
+      notes: raw.notes || null,
+      area_acres: String(raw.area_acres || "").trim() === "" ? null : Number(raw.area_acres),
+    };
+    if (body.area_acres !== null && !(body.area_acres > 0)) {
+      showFieldErrors(form, [{ field: "area_acres", message: "Must be greater than 0" }]);
+      return;
+    }
+    const btn = form.querySelector("button[type=submit]");
+    setBusy(btn, true, "Saving…");
+    try {
+      const saved = await api(editing ? `/api/farms/${id}` : "/api/farms", { method: editing ? "PUT" : "POST", body });
+      toast(editing ? `${saved.name} updated.` : `${saved.name} added.`);
+      go(`#/farms/${saved.id}`);
+    } catch (err) {
+      showFieldErrors(form, err.errors);
+      $("#form-error").innerHTML = `<div class="notice error" style="margin-bottom:18px">${esc(err.message)}</div>`;
+      setBusy(btn, false);
+    }
+  });
+}
+
+async function farmDetailPage(id) {
+  const seq = renderSeq;
+  mountShell("farms", `<a href="#/farms">My farms</a> / Farm #${esc(id)}`, `<div class="loading">Loading…</div>`);
+  let detail, history;
+  try {
+    [detail, history] = await Promise.all([api(`/api/farms/${id}`), api(`/api/farms/${id}/soil-tests`)]);
+  } catch (err) {
+    if (stale(seq)) return;
+    $("#content").innerHTML = errorBlock(err) + `<p style="margin-top:14px"><a href="#/farms">Back to farms</a></p>`;
+    return;
+  }
+  const f = detail.farm, st = detail.statistics;
+  if (stale(seq)) return;
+  $("#content").innerHTML = `
+    <div class="page-head">
+      <div><h1>${esc(f.name)}</h1><p>${esc(farmSubtitle(f)) || "No location recorded"}</p></div>
+      <div class="btn-row">
+        <a class="btn" href="#/tests/new?farm=${f.id}">Record a soil test</a>
+        <a class="btn secondary" href="#/farms/${f.id}/edit">Edit</a>
+        <button class="btn danger" id="delete-farm">Delete</button>
+      </div>
+    </div>
+    <section class="record" style="margin-bottom:0">
+      <div class="record-body">
+        <div><h2>${st.count} soil test${st.count === 1 ? "" : "s"}</h2>
+          <p>${f.latest_sample_date ? `Last sampled ${fmtDate(f.latest_sample_date)}` : "No samples recorded yet"}</p></div>
+        <div class="counts">
+          <div class="count"><b>${f.soil_test_count}</b><small>Soil tests</small></div>
+          <div class="count"><b>${f.image_count}</b><small>Images</small></div>
+          <div class="count"><b>${f.area_acres ? fmt(f.area_acres) : "–"}</b><small>Acres</small></div>
+        </div>
+      </div>
+    </section>
+    ${f.notes ? `<section class="panel" style="margin-top:18px"><h3>Notes</h3><p style="margin-top:6px;white-space:pre-wrap">${esc(f.notes)}</p></section>` : ""}
+    <div class="two-col" style="margin-top:18px">
+      <section class="panel">
+        <div class="panel-head"><h2>Soil test history</h2><span class="muted">${history.length}</span></div>
+        ${history.length ? `<div class="table-scroll"><table>
+          <thead><tr><th>Sample</th><th>Date</th>${MEASURES.map((m) => `<th class="num">${m.short}</th>`).join("")}</tr></thead>
+          <tbody>${history.map((st) => `<tr class="clickable" data-href="#/tests/${st.id}" tabindex="0">
+            <td>${esc(st.sample_label)}</td><td>${fmtDate(st.sample_date)}</td>
+            ${MEASURES.map((m) => `<td class="num">${fmt(st[m.key])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+          : `<div class="empty-state">No soil tests for this farm yet.<br><a class="btn" href="#/tests/new?farm=${f.id}">Record a soil test</a></div>`}
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Averages for this farm</h2></div>
+        ${st.count ? `<div class="table-scroll"><table>
+          <thead><tr><th>Measure</th><th class="num">Average</th><th class="num">Min</th><th class="num">Max</th></tr></thead>
+          <tbody>${MEASURES.map((m) => `<tr><td><span class="measure-key" style="background:${m.color}"></span>${m.label}</td>
+            <td class="num">${fmt(st[m.key].average)}</td><td class="num">${fmt(st[m.key].minimum)}</td><td class="num">${fmt(st[m.key].maximum)}</td></tr>`).join("")}</tbody>
+          </table></div>`
+          : `<p class="muted">Averages appear once this farm has soil tests.</p>`}
+        <dl class="kv" style="margin-top:16px">
+          <dt>Soil type</dt><dd>${esc(f.soil_type || "–")}</dd>
+          <dt>Irrigation</dt><dd>${esc(f.irrigation_source || "–")}</dd>
+          <dt>Added</dt><dd>${fmtDateTime(f.created_at)}</dd>
+        </dl>
+      </section>
+    </div>`;
+  bindRowLinks();
+  $("#delete-farm").addEventListener("click", async () => {
+    const ok = await confirmDialog(`Delete ${f.name}?`, f.soil_test_count
+      ? `The farm will be removed. Its ${f.soil_test_count} soil test(s) are kept but unlinked.`
+      : "The farm will be permanently removed.");
+    if (!ok) return;
+    try {
+      await api(`/api/farms/${f.id}`, { method: "DELETE" });
+      toast(`${f.name} deleted.`);
+      go("#/farms");
+    } catch (err) { toast(err.message, "error"); }
+  });
+}
+
 /* ---------- Soil test form ---------- */
-async function testFormPage(id) {
+async function testFormPage(id, params) {
+  const seq = renderSeq;
   const editing = Boolean(id);
   mountShell("test", editing ? `<a href="#/history">History</a> / Edit soil test #${id}` : "New soil test", `<div class="loading">Loading…</div>`);
   let test = null;
+  let farms = [];
+  try { farms = (await api("/api/farms?limit=100")).items; } catch { farms = []; }
   if (editing) {
-    try { test = await api(`/api/soil-tests/${id}`); } catch (err) { $("#content").innerHTML = errorBlock(err); return; }
+    try { test = await api(`/api/soil-tests/${id}`); } catch (err) { if (stale(seq)) return; $("#content").innerHTML = errorBlock(err); return; }
   }
+  const preselectFarm = editing ? (test.farm_id ? String(test.farm_id) : "")
+                                : (params && params.get("farm")) || "";
   const v = (k) => (test ? test[k] : "");
   const mf = (m) => field(m.key, m.label, "number", { unit: m.unit === "pH" ? "" : m.unit, hint: m.hint, key: m.color, value: v(m.key), attrs: { step: "any", min: 0, max: m.max, inputmode: "decimal" } });
+  if (stale(seq)) return;
   $("#content").innerHTML = `
     <div class="page-head"><div><h1>${editing ? `Edit soil test #${id}` : "Record a soil test"}</h1>
       <p>Enter values from a soil-testing lab report or field kit. Every value is checked again by the server before it is saved.</p></div></div>
@@ -396,6 +666,15 @@ async function testFormPage(id) {
       <fieldset>
         <legend>Sample</legend>
         <div class="grid cols-3">
+          <div class="field" data-field="farm_id">
+            <label for="f-farm_id">Farm</label>
+            <select id="f-farm_id" name="farm_id" autocomplete="off">
+              <option value="">Not linked to a farm</option>
+              ${farms.map((f) => `<option value="${f.id}">${esc(f.name)}${f.village ? ` · ${esc(f.village)}` : ""}</option>`).join("")}
+            </select>
+            <span class="hint">${farms.length ? "Links this reading to one of your farms." : `<a href="#/farms/new">Add a farm</a> to group readings by field.`}</span>
+            <span class="field-error" id="e-farm_id" role="alert"></span>
+          </div>
           ${field("sample_label", "Sample label", "text", { value: v("sample_label"), required: true, hint: "e.g. Plot A – north corner", attrs: { maxlength: 80 } })}
           ${field("sample_date", "Sample date", "date", { value: v("sample_date") || todayISO(), attrs: { max: todayISO(), min: "1990-01-01" } })}
           ${field("field_location", "Field location (optional)", "text", { value: v("field_location") || "", attrs: { maxlength: 120 } })}
@@ -420,6 +699,11 @@ async function testFormPage(id) {
     </form>`;
 
   const form = $("#test-form");
+  const farmSelect = $("#f-farm_id");
+  const validFarm = farms.some((f) => String(f.id) === preselectFarm) ? preselectFarm : "";
+  farmSelect.value = validFarm;
+  requestAnimationFrame(() => { if (farmSelect.value !== validFarm) farmSelect.value = validFarm; });
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     clearErrors(form);
@@ -428,7 +712,9 @@ async function testFormPage(id) {
     const errors = [];
     if (!raw.sample_label.trim()) errors.push({ field: "sample_label", message: "Sample label is required" });
     if (raw.sample_date && raw.sample_date > todayISO()) errors.push({ field: "sample_date", message: "Sample date cannot be in the future" });
-    const body = { sample_label: raw.sample_label, field_location: raw.field_location || null, sample_date: raw.sample_date || null, notes: raw.notes || null };
+    const body = { sample_label: raw.sample_label, field_location: raw.field_location || null,
+                   sample_date: raw.sample_date || null, notes: raw.notes || null,
+                   farm_id: farmSelect.value ? Number(farmSelect.value) : null };
     MEASURES.forEach((m) => {
       const text = String(raw[m.key] ?? "").trim();
       const num = Number(text);
@@ -458,6 +744,7 @@ async function testFormPage(id) {
 
 /* ---------- Soil test detail ---------- */
 async function testDetailPage(id) {
+  const seq = renderSeq;
   mountShell("history", `<a href="#/history">History</a> / Soil test #${esc(id)}`, `<div class="loading">Loading…</div>`);
   let test, interp, images;
   try {
@@ -465,16 +752,20 @@ async function testDetailPage(id) {
       api(`/api/soil-tests/${id}`), api(`/api/soil-tests/${id}/interpretation`), api(`/api/soil-tests/${id}/images`),
     ]);
   } catch (err) {
+    if (stale(seq)) return;
     $("#content").innerHTML = errorBlock(err) + `<p style="margin-top:14px"><a href="#/history">Back to history</a></p>`;
     return;
   }
   const status = (key) => interp.nutrients[key] ? `<span class="badge ${interp.nutrients[key].status}">${interp.nutrients[key].status}</span>` : "";
+  if (stale(seq)) return;
   $("#content").innerHTML = `
     <div class="page-head">
       <div><h1>${esc(test.sample_label)}</h1>
-        <p>Sample #${test.id} · collected ${fmtDate(test.sample_date)}${test.field_location ? ` · ${esc(test.field_location)}` : ""}</p></div>
+        <p>Sample #${test.id} · collected ${fmtDate(test.sample_date)}${test.farm_name ? ` · <a href="#/farms/${test.farm_id}">${esc(test.farm_name)}</a>` : ""}${test.field_location ? ` · ${esc(test.field_location)}` : ""}</p></div>
       <div class="btn-row">
-        <a class="btn" href="#/upload?test=${test.id}">Add soil photo</a>
+        <a class="btn" href="#/tests/${test.id}/advisory">${t("nav.advisory")}</a>
+        <a class="btn secondary" href="#/tests/${test.id}/analysis">Full analysis</a>
+        <a class="btn secondary" href="#/upload?test=${test.id}">Add soil photo</a>
         <a class="btn secondary" href="#/tests/${test.id}/edit">Edit</a>
         <button class="btn danger" id="delete-test">Delete</button>
       </div>
@@ -518,22 +809,42 @@ async function testDetailPage(id) {
 
 /* ---------- Upload ---------- */
 async function uploadPage(params) {
+  const seq = renderSeq;
   mountShell("upload", "Upload soil image", `<div class="loading">Loading…</div>`);
   let tests = [];
   let loadError = null;
   try { tests = (await api("/api/soil-tests?limit=100&sort=newest")).items; } catch (err) { loadError = err; }
   const preselect = params.get("test");
+  if (stale(seq)) return;
   $("#content").innerHTML = `
     <div class="page-head"><div><h1>Upload a soil image</h1>
-      <p>The server checks the file, then OpenCV resizes, denoises and enhances it. The original, processed and comparison images are stored and recorded in PostgreSQL.</p></div></div>
+      <p>Choose a file or use the camera. The server corrects orientation, checks the file, then OpenCV resizes, denoises, enhances and separates the sample from its background. Every version is stored and recorded in PostgreSQL.</p></div></div>
     ${loadError ? errorBlock(loadError) : ""}
     <div class="two-col">
       <section class="panel">
+        <div class="tabs" role="tablist" style="margin-bottom:16px">
+          <a href="#" id="tab-file" role="tab" aria-selected="true">Choose a file</a>
+          <a href="#" id="tab-camera" role="tab" aria-selected="false">${ICONS.camera}Use the camera</a>
+        </div>
         <label class="dropzone" id="dropzone" for="file-input">
           <strong>Choose a soil photo or drop it here</strong>
           <span class="muted">JPG, PNG or WEBP · up to 8 MB · at least 100×100 pixels</span>
           <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
         </label>
+        <div id="camera-pane" hidden>
+          <div class="camera-stage">
+            <video id="camera-video" playsinline muted autoplay></video>
+            <canvas id="camera-canvas" hidden></canvas>
+            <div class="camera-overlay" id="camera-status">Starting the camera…</div>
+          </div>
+          <div class="btn-row" style="margin-top:12px">
+            <button class="btn" id="shutter-btn" type="button" disabled>Take photo</button>
+            <button class="btn secondary" id="flip-btn" type="button" disabled>Switch camera</button>
+            <button class="btn secondary" id="stop-cam-btn" type="button" hidden>Stop camera</button>
+          </div>
+          <p class="muted" style="font-size:13px;margin-top:10px" id="camera-hint">
+            Hold the phone about 30 cm above bare soil, pointing straight down.</p>
+        </div>
         <div class="preview" id="preview" hidden>
           <img id="preview-img" alt="Preview of the selected file">
           <div>
@@ -545,7 +856,7 @@ async function uploadPage(params) {
           <label for="link-test">Link to soil test (optional)</label>
           <select id="link-test" autocomplete="off">
             <option value="">Do not link</option>
-            ${tests.map((t) => `<option value="${t.id}" ${String(t.id) === preselect ? "selected" : ""}>#${t.id} · ${esc(t.sample_label)} · ${fmtDate(t.sample_date)}</option>`).join("")}
+            ${tests.map((st) => `<option value="${st.id}" ${String(st.id) === preselect ? "selected" : ""}>#${st.id} · ${esc(st.sample_label)} · ${fmtDate(st.sample_date)}</option>`).join("")}
           </select>
           <span class="hint">Linking connects the photo to a soil test record (soil_images.soil_test_id).</span>
         </div>
@@ -572,7 +883,7 @@ async function uploadPage(params) {
   // therefore tracked here and the dropdown is corrected after the browser has
   // finished restoring, so what is uploaded always matches what is on screen.
   const select = $("#link-test");
-  let linkedTestId = preselect && tests.some((t) => String(t.id) === preselect) ? preselect : "";
+  let linkedTestId = preselect && tests.some((st) => String(st.id) === preselect) ? preselect : "";
   const syncSelect = () => { if (select.value !== linkedTestId) select.value = linkedTestId; };
   syncSelect();
   requestAnimationFrame(syncSelect);
@@ -583,6 +894,113 @@ async function uploadPage(params) {
   const input = $("#file-input");
   const zone = $("#dropzone");
   const resultBox = $("#upload-result");
+
+  /* ----- camera capture (MediaDevices) ----- */
+  const video = $("#camera-video");
+  const canvas = $("#camera-canvas");
+  const camStatus = $("#camera-status");
+  stopActiveCamera();           // a stream from a previous visit must not survive
+  let facing = "environment";   // rear camera first: the soil is in front of the phone
+  let haveMultipleCameras = false;
+
+  const cameraSupported = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+  function setCamStatus(text, kind) {
+    camStatus.hidden = !text;
+    camStatus.textContent = text || "";
+    camStatus.className = `camera-overlay${kind ? " " + kind : ""}`;
+  }
+
+  function stopCamera() {
+    stopActiveCamera();
+    if (video) video.srcObject = null;
+    // These elements are gone once the page has navigated away, so guard them.
+    const shutter = $("#shutter-btn");
+    const stopBtn = $("#stop-cam-btn");
+    if (shutter) shutter.disabled = true;
+    if (stopBtn) stopBtn.hidden = true;
+  }
+
+  async function startCamera() {
+    if (!cameraSupported) {
+      setCamStatus("This browser cannot open a camera. Choose a file instead.", "error");
+      return;
+    }
+    stopCamera();
+    setCamStatus("Starting the camera…");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      activeCameraStream = stream;
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      setCamStatus("");
+      $("#shutter-btn").disabled = false;
+      $("#stop-cam-btn").hidden = false;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        haveMultipleCameras = devices.filter((d) => d.kind === "videoinput").length > 1;
+      } catch { haveMultipleCameras = false; }
+      $("#flip-btn").disabled = !haveMultipleCameras;
+      $("#camera-hint").textContent = haveMultipleCameras
+        ? `Using the ${facing === "environment" ? "rear" : "front"} camera. Hold the phone about 30 cm above bare soil, pointing straight down.`
+        : "Hold the camera about 30 cm above bare soil, pointing straight down.";
+    } catch (err) {
+      const name = err && err.name;
+      const message =
+        name === "NotAllowedError" ? "Camera access was blocked. Allow it in your browser's site settings, or choose a file instead."
+        : name === "NotFoundError" || name === "OverconstrainedError" ? "No camera was found on this device. Choose a file instead."
+        : name === "NotReadableError" ? "The camera is in use by another application. Close it and try again."
+        : "The camera could not be started. Choose a file instead.";
+      setCamStatus(message, "error");
+      $("#shutter-btn").disabled = true;
+      $("#flip-btn").disabled = true;
+    }
+  }
+
+  function showPane(which) {
+    const camera = which === "camera";
+    $("#tab-file").setAttribute("aria-selected", String(!camera));
+    $("#tab-camera").setAttribute("aria-selected", String(camera));
+    zone.hidden = camera;
+    $("#camera-pane").hidden = !camera;
+    if (camera) startCamera();
+    else stopCamera();
+  }
+
+  $("#tab-file").addEventListener("click", (e) => { e.preventDefault(); showPane("file"); });
+  $("#tab-camera").addEventListener("click", (e) => { e.preventDefault(); showPane("camera"); });
+
+  $("#flip-btn").addEventListener("click", () => {
+    facing = facing === "environment" ? "user" : "environment";
+    startCamera();
+  });
+  $("#stop-cam-btn").addEventListener("click", () => { stopCamera(); setCamStatus("Camera stopped."); });
+
+  $("#shutter-btn").addEventListener("click", () => {
+    if (!activeCameraStream) return;
+    const w = video.videoWidth, h = video.videoHeight;
+    if (!w || !h) { setCamStatus("The camera is still warming up. Try again in a moment."); return; }
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (facing === "user") {            // un-mirror the selfie view so the saved photo matches reality
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, 0, 0, w, h);
+    canvas.toBlob((blob) => {
+      if (!blob) { setCamStatus("The photo could not be captured. Try again.", "error"); return; }
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      choose(new File([blob], `camera-${stamp}.jpg`, { type: "image/jpeg" }));
+      toast("Photo captured. Check it below, then upload.");
+      stopCamera();
+      showPane("file");
+    }, "image/jpeg", 0.92);
+  });
+
+
 
   function choose(f) {
     file = f || null;
@@ -653,11 +1071,29 @@ function imageResult(img) {
   const q = img.quality;
   const c = img.color_features;
   const steps = img.preprocessing.steps || [];
+  const seg = img.preprocessing.segmentation || { applied: false };
   return `
   <section class="panel compare">
     <div class="panel-head"><h2>OpenCV preprocessing: before and after</h2><a href="${img.urls.comparison}" target="_blank" rel="noopener">Open full size</a></div>
     <img src="${img.urls.comparison}" alt="Before and after preprocessing comparison">
   </section>
+  <div class="two-col" style="margin-top:18px">
+    <section class="panel compare">
+      <div class="panel-head"><h2>Background removed</h2>${seg.applied
+        ? `<span class="badge ok">${fmt(seg.foreground_ratio * 100, 0)}% kept</span>`
+        : '<span class="badge warn">Full frame kept</span>'}</div>
+      <img src="${img.urls.segmented}" alt="Soil sample with the background removed by GrabCut">
+      <p class="muted" style="font-size:13px;margin-top:10px">${esc(seg.applied
+        ? "GrabCut separated the sample from its surroundings. Black areas were judged background; the soil itself is untouched."
+        : seg.reason || "GrabCut could not segment this image, so the whole frame was kept.")}</p>
+    </section>
+    <section class="panel compare">
+      <div class="panel-head"><h2>Augmentation preview</h2><span class="badge rule">Training pipeline</span></div>
+      <img src="${img.urls.augmentations}?count=4" alt="Four feature-preserving augmented variants" loading="lazy">
+      <p class="muted" style="font-size:13px;margin-top:10px">Generated on request and not stored. Flips, rotations and mild
+        brightness changes only, so the soil's colour — the feature a model would learn from — is preserved.</p>
+    </section>
+  </div>
   <div class="two-col" style="margin-top:18px">
     <section class="panel">
       <h2>Pipeline steps</h2>
@@ -695,19 +1131,23 @@ function imageResult(img) {
 
 /* ---------- Image detail ---------- */
 async function imageDetailPage(id) {
+  const seq = renderSeq;
   mountShell("history", `<a href="#/history?tab=images">Images</a> / Image #${esc(id)}`, `<div class="loading">Loading…</div>`);
   let img, tests;
   try {
     [img, tests] = await Promise.all([api(`/api/images/${id}`), api("/api/soil-tests?limit=100")]);
   } catch (err) {
+    if (stale(seq)) return;
     $("#content").innerHTML = errorBlock(err) + `<p style="margin-top:14px"><a href="#/history?tab=images">Back to images</a></p>`;
     return;
   }
+  if (stale(seq)) return;
   $("#content").innerHTML = `
     <div class="page-head">
       <div><h1>${esc(img.original_filename)}</h1><p>Image #${img.id} · uploaded ${fmtDateTime(img.created_at)}</p></div>
       <div class="btn-row"><a class="btn secondary" href="${img.urls.original}" target="_blank" rel="noopener">Open original</a>
         <a class="btn secondary" href="${img.urls.processed}" target="_blank" rel="noopener">Open processed</a>
+        <a class="btn secondary" href="${img.urls.segmented}" target="_blank" rel="noopener">Open segmented</a>
         <button class="btn danger" id="delete-image">Delete</button></div>
     </div>
     <section class="panel" style="margin-bottom:18px">
@@ -716,21 +1156,26 @@ async function imageDetailPage(id) {
           <dt>Format</dt><dd>${esc(img.image_format.toUpperCase())}</dd>
           <dt>File size</dt><dd>${fmtBytes(img.file_size_bytes)}</dd>
           <dt>Original size</dt><dd>${img.width} × ${img.height} px</dd>
+          <dt>EXIF orientation</dt><dd>${img.preprocessing.exif_orientation
+            ? `${img.preprocessing.exif_orientation} — ${esc(img.preprocessing.orientation_applied)}`
+            : "none recorded"}</dd>
           <dt>Processed size</dt><dd>${img.processed_width} × ${img.processed_height} px</dd>
           <dt>SHA-256</dt><dd style="font-size:12.5px">${esc(img.sha256)}</dd>
         </dl>
         <div class="field">
           <label for="relink">Linked soil test</label>
           <div class="btn-row" style="flex-wrap:nowrap">
-            <select id="relink" autocomplete="off"><option value="">Not linked</option>${tests.items.map((t) => `<option value="${t.id}" ${t.id === img.soil_test_id ? "selected" : ""}>#${t.id} · ${esc(t.sample_label)}</option>`).join("")}</select>
+            <select id="relink" autocomplete="off"><option value="">Not linked</option>${tests.items.map((st) => `<option value="${st.id}" ${st.id === img.soil_test_id ? "selected" : ""}>#${st.id} · ${esc(st.sample_label)}</option>`).join("")}</select>
             <button class="btn secondary" id="relink-btn" type="button">Save link</button>
           </div>
           ${img.soil_test_id ? `<a href="#/tests/${img.soil_test_id}" style="font-size:14px">Open soil test #${img.soil_test_id}</a>` : ""}
         </div>
       </div>
     </section>
-    ${imageResult(img)}`;
-  $("#relink").value = img.soil_test_id && tests.items.some((t) => t.id === img.soil_test_id) ? String(img.soil_test_id) : "";
+    ${imageResult(img)}
+    <div id="classify-slot" style="margin-top:18px"></div>`;
+  renderClassification(img.id);
+  $("#relink").value = img.soil_test_id && tests.items.some((st) => st.id === img.soil_test_id) ? String(img.soil_test_id) : "";
   $("#relink-btn").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     const value = $("#relink").value;
@@ -753,6 +1198,7 @@ async function imageDetailPage(id) {
 
 /* ---------- History ---------- */
 async function historyPage(params) {
+  const seq = renderSeq;
   const tab = params.get("tab") === "images" ? "images" : "tests";
   mountShell("history", "History", `
     <div class="page-head"><div><h1>History</h1><p>Everything saved in the database for your account.</p></div></div>
@@ -766,6 +1212,7 @@ async function historyPage(params) {
 }
 
 async function testsHistory(params) {
+  const seq = renderSeq;
   const page = Math.max(1, Number(params.get("page")) || 1);
   const search = params.get("q") || "";
   const sort = params.get("sort") || "newest";
@@ -804,11 +1251,12 @@ async function testsHistory(params) {
   const pages = Math.ceil(data.total / size);
   $("#tests-table").innerHTML = `
     <div class="panel" style="padding:8px 12px"><div class="table-scroll"><table>
-      <thead><tr><th>#</th><th>Sample</th><th>Sample date</th>${MEASURES.map((m) => `<th class="num">${m.short}</th>`).join("")}<th class="num">Images</th><th></th></tr></thead>
-      <tbody>${data.items.map((t) => `<tr class="clickable" data-href="#/tests/${t.id}" tabindex="0">
-        <td class="num">${t.id}</td><td>${esc(t.sample_label)}${t.field_location ? `<br><small>${esc(t.field_location)}</small>` : ""}</td><td>${fmtDate(t.sample_date)}</td>
-        ${MEASURES.map((m) => `<td class="num">${fmt(t[m.key])}</td>`).join("")}<td class="num">${t.image_count}</td>
-        <td><button class="btn danger small" data-del="${t.id}" data-label="${esc(t.sample_label)}" data-images="${t.image_count}">Delete</button></td></tr>`).join("")}</tbody>
+      <thead><tr><th>#</th><th>Sample</th><th>Farm</th><th>Sample date</th>${MEASURES.map((m) => `<th class="num">${m.short}</th>`).join("")}<th class="num">Images</th><th></th></tr></thead>
+      <tbody>${data.items.map((st) => `<tr class="clickable" data-href="#/tests/${st.id}" tabindex="0">
+        <td class="num">${st.id}</td><td>${esc(st.sample_label)}${st.field_location ? `<br><small>${esc(st.field_location)}</small>` : ""}</td>
+        <td>${st.farm_name ? esc(st.farm_name) : '<span class="muted">–</span>'}</td><td>${fmtDate(st.sample_date)}</td>
+        ${MEASURES.map((m) => `<td class="num">${fmt(st[m.key])}</td>`).join("")}<td class="num">${st.image_count}</td>
+        <td><button class="btn danger small" data-del="${st.id}" data-label="${esc(st.sample_label)}" data-images="${st.image_count}">Delete</button></td></tr>`).join("")}</tbody>
     </table></div></div>
     <div class="pager"><span>${data.total} soil test${data.total === 1 ? "" : "s"} · page ${page} of ${pages}</span>
       <span class="btn-row"><button class="btn secondary small" id="prev" ${page <= 1 ? "disabled" : ""}>Previous</button><button class="btn secondary small" id="next" ${page >= pages ? "disabled" : ""}>Next</button></span></div>`;
@@ -828,6 +1276,7 @@ async function testsHistory(params) {
 }
 
 async function imagesHistory(params) {
+  const seq = renderSeq;
   const page = Math.max(1, Number(params.get("page")) || 1);
   const size = 24;
   const box = $("#history-body");
@@ -858,6 +1307,7 @@ async function ensureSession() {
 }
 
 async function render() {
+  renderSeq += 1;
   const { parts, params } = parseHash();
   const [section, id, action] = parts;
   if (section === "login" || section === "register") {
@@ -874,9 +1324,19 @@ async function render() {
   if (!loggedIn) return go("#/login");
 
   if (section === "dashboard") return dashboardPage();
-  if (section === "tests" && id === "new") return testFormPage(null);
-  if (section === "tests" && /^\d+$/.test(id || "") && action === "edit") return testFormPage(id);
+  if (section === "farms" && id === "new") return farmFormPage(null);
+  if (section === "farms" && /^\d+$/.test(id || "") && action === "edit") return farmFormPage(id);
+  if (section === "farms" && /^\d+$/.test(id || "")) return farmDetailPage(id);
+  if (section === "farms") return farmsPage(params);
+  if (section === "tests" && id === "new") return testFormPage(null, params);
+  if (section === "tests" && /^\d+$/.test(id || "") && action === "edit") return testFormPage(id, params);
+  if (section === "tests" && /^\d+$/.test(id || "") && action === "analysis") return analysisPage(id);
+  if (section === "tests" && /^\d+$/.test(id || "") && action === "advisory") return advisoryPage(id);
   if (section === "tests" && /^\d+$/.test(id || "")) return testDetailPage(id);
+  if (section === "advisory") return advisoryLandingPage();
+  if (section === "trends") return trendsPage(params);
+  if (section === "compare") return comparePage(params);
+  if (section === "settings") return settingsPage();
   if (section === "upload") return uploadPage(params);
   if (section === "history") return historyPage(params);
   if (section === "images" && /^\d+$/.test(id || "")) return imageDetailPage(id);

@@ -9,3 +9,11 @@ dataset/processed/*
 !dataset/processed/README.md
 dataset/raw/*
 !dataset/raw/README.md
+
+# Trained CNN weights and the image corpus are not committed.
+# Weights are large and must be reproduced by ml/tools/train_soil_cnn.py from
+# a real dataset; an untracked, unlabelled .pt in the repo would be impossible
+# to audit. The app runs without them and reports available: false.
+ml/models/soil_cnn.pt
+ml/models/soil_cnn.json
+ml/data/

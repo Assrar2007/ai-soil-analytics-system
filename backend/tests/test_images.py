@@ -30,13 +30,17 @@ def test_upload_valid_jpeg_full_record(client, auth):
     assert (img["processed_width"], img["processed_height"]) == (512, 512)
     assert len(img["sha256"]) == 64 and img["soil_test_id"] is None
     steps = [s["step"] for s in img["preprocessing"]["steps"]]
-    assert steps == ["decode", "resize_and_center_crop", "bilateral_denoise", "clahe_on_lightness", "not_applied"]
+    assert steps == ["decode", "exif_orientation", "resize_and_center_crop", "bilateral_denoise",
+                     "grabcut_background_removal", "clahe_on_lightness", "not_applied"]
+    assert img["preprocessing"]["orientation_applied"] == "none"
+    assert "foreground_ratio" in img["preprocessing"]["segmentation"]
     assert img["quality"]["acceptable"] is True
     assert img["color_features"]["mean_hex"].startswith("#") and len(img["color_features"]["dominant_colors"]) == 3
     assert abs(sum(d["share"] for d in img["color_features"]["dominant_colors"]) - 1) < 0.01
     assert len(img["preprocessing"]["validation_checks"]) >= 7
 
-    for variant, mime in [("original", "image/jpeg"), ("processed", "image/png"), ("comparison", "image/jpeg")]:
+    for variant, mime in [("original", "image/jpeg"), ("processed", "image/png"),
+                          ("segmented", "image/png"), ("comparison", "image/jpeg")]:
         f = client.get(img["urls"][variant], headers=auth)
         assert f.status_code == 200 and f.headers["content-type"] == mime
         decoded = cv2.imdecode(np.frombuffer(f.content, np.uint8), cv2.IMREAD_COLOR)
@@ -234,7 +238,7 @@ def test_delete_removes_files(client, auth):
     count_before = len([f for f in files if f.is_file()])
     assert client.delete(f"/api/images/{img['id']}", headers=auth).status_code == 204
     count_after = len([f for f in settings.storage_dir.rglob("*") if f.is_file()])
-    assert count_before - count_after == 3
+    assert count_before - count_after == 4   # original, processed, segmented, comparison
     assert client.get(f"/api/images/{img['id']}", headers=auth).status_code == 404
 
 

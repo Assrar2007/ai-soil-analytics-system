@@ -48,6 +48,30 @@ class Settings:
         self.token_expire_hours: int = _int("TOKEN_EXPIRE_HOURS", 12)
         self.frontend_dir: Path = PROJECT_ROOT / "frontend"
 
+        # Object storage (Week 8, deployment). Local disk unless S3_BUCKET is
+        # set. Credentials are NOT read here: boto3 resolves them from the
+        # environment, the shared credentials file or an instance role, so this
+        # project never stores an AWS secret of its own.
+        self.s3_bucket: str = os.getenv("S3_BUCKET", "").strip()
+        self.s3_prefix: str = os.getenv("S3_PREFIX", "soil-analytics").strip()
+        self.s3_region: str = os.getenv("S3_REGION", "").strip()
+        # Set for GCS, MinIO, R2 or Spaces; leave empty for AWS S3.
+        self.s3_endpoint_url: str = os.getenv("S3_ENDPOINT_URL", "").strip()
+
+        # Sarvam AI text-to-speech (Week 8). Optional: with no key the app uses
+        # the browser's own voice. The key is read here and never logged.
+        self.sarvam_api_key: str = os.getenv("SARVAM_API_KEY", "").strip()
+        self.sarvam_model: str = os.getenv("SARVAM_MODEL", "bulbul:v3").strip() or "bulbul:v3"
+        self.sarvam_speaker: str = os.getenv("SARVAM_SPEAKER", "shubh").strip() or "shubh"
+        self.sarvam_sample_rate: int = _int("SARVAM_SAMPLE_RATE", 22050)
+        self.sarvam_timeout: float = float(_int("SARVAM_TIMEOUT_SECONDS", 30))
+        pace = os.getenv("SARVAM_PACE", "").strip()
+        try:
+            self.sarvam_pace: float = float(pace) if pace else 1.0
+        except ValueError:
+            log.warning("Ignoring invalid SARVAM_PACE=%r, using 1.0", pace)
+            self.sarvam_pace = 1.0
+
 
 settings = Settings()
 

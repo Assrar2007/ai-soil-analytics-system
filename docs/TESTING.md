@@ -19,7 +19,7 @@ source venv/bin/activate
 python -m pytest backend/tests -v
 ```
 
-Expected: **80 passed**.
+Expected: **137 passed**.
 
 The suite needs `TEST_DATABASE_URL` in `.env` to point at `soil_analytics_test`. It
 refuses to run unless that database name contains `test`, because it drops and recreates
@@ -69,6 +69,19 @@ Tick each row as you go.
 | A6 | Check the top right | Green dot, "Database connected" |
 | A7 | Press **Log out**, then use the browser Back button | You stay logged out |
 
+### A2. Farms
+
+| # | Action | Expected |
+|---|---|---|
+| A8 | **My farms** with no farms yet | An empty state inviting you to add one |
+| A9 | **Add a farm**, press save with the name empty | "Farm name is required" |
+| A10 | Fill in a name, village, area and irrigation, save | The farm detail page opens |
+| A11 | Add a second farm with the same name | "You already have a farm named …" |
+| A12 | Search the farm list | Only matching farms remain |
+| A13 | On a farm, press **Record a soil test** | The form opens with that farm already selected |
+| A14 | Delete a farm that has soil tests | The dialog warns the tests are kept but unlinked |
+| A15 | Check **History** afterwards | The test is still there, with a dash in the Farm column |
+
 ### B. Soil test data
 
 | # | Action | Expected |
@@ -85,6 +98,21 @@ Tick each row as you go.
 | B10 | In **History**, search for part of a label | Only matching rows remain |
 | B11 | Search for text that matches nothing | "No soil tests match …" |
 | B12 | Change the sort to "Sample date, oldest" | Row order changes |
+
+### B2. Camera capture
+
+Needs a device with a camera. `127.0.0.1` counts as a secure context, so this works
+locally without HTTPS; on a phone over the network you need HTTPS.
+
+| # | Action | Expected |
+|---|---|---|
+| B13 | **Upload soil image** → **Use the camera** | The browser asks for permission, then a live preview appears |
+| B14 | Deny permission, then reopen the tab | A clear message explaining how to allow it, not a crash |
+| B15 | Allow it and press **Switch camera** on a phone | The view switches between front and rear |
+| B16 | On a laptop with one camera | **Switch camera** stays disabled |
+| B17 | Press **Take photo** | The captured photo appears in the preview, named `camera-<timestamp>.jpg` |
+| B18 | Upload it | It passes validation and is preprocessed like any file |
+| B19 | Navigate away while the camera is live | The camera light goes out |
 
 ### C. Image validation — the failures matter most
 
@@ -110,6 +138,16 @@ Tick each row as you go.
 | D6 | Upload the **same file again** | "This exact image was already uploaded as image #n", with a link to it |
 | D7 | Take a deliberately blurry or very dark photo and upload it | An amber warning naming the problem; the upload still succeeds |
 | D8 | Open the linked soil test | The photo appears under "Linked soil images" |
+
+### D2. Orientation, background removal and augmentation
+
+| # | Action | Expected |
+|---|---|---|
+| D9 | Upload a portrait photo taken on a phone | It appears upright, not sideways |
+| D10 | Open the image record | "EXIF orientation" shows the tag and the transform applied |
+| D11 | Look at **Background removed** | The sample is isolated; the surroundings are black |
+| D12 | Upload a photo that fills the frame with soil | Segmentation keeps most of the frame, which is correct |
+| D13 | Look at **Augmentation preview** | Four labelled variants: flip, rotate 90, small rotation, brightness |
 
 ### E. History and records
 
@@ -170,12 +208,14 @@ Use the service name that matches your installed version.
 
 ## What was verified before delivery, and what was not
 
-**Verified against PostgreSQL 16 on Linux, 14 November 2026:**
+**Verified against PostgreSQL 16 on Linux, 9 December 2026:**
 
-- the 80 automated tests, all passing;
-- a scripted Chromium walkthrough, 27 checks, all passing, covering the flows in
-  sections A–E and H above, plus 6 further checks covering E8 and E9 after a navigation
-  bug was found and fixed;
+- the 137 automated tests, all passing;
+- a scripted Chromium walkthrough, 27 checks, covering the flows in sections A–E and
+  H, plus 6 further checks covering E8 and E9 after a navigation bug was found;
+- a second scripted walkthrough of 20 checks for the farm, camera, orientation,
+  segmentation and augmentation features, run with Chromium's fake camera device
+  (`--use-fake-device-for-media-stream`) so capture could be tested without hardware;
 - database-down, recovery and orphan-file behaviour (section F) — tested
   programmatically by pointing the app at an unreachable database and back;
 - the dataset tool, on synthetic images, duplicates, a renamed text file, an unsupported
@@ -186,5 +226,111 @@ Use the service name that matches your installed version.
 - the `.bat` files, which could not be run on Linux;
 - behaviour on Windows generally, including PostgreSQL installed as a Windows service;
 - real soil photographs from a real camera — all testing used synthetic generated
-  textures, so colour and quality numbers on real photos are unknown to me;
+  textures and Chromium's synthetic camera feed, so colour and quality numbers on
+  real photos are unknown to me;
+- camera capture on an actual phone, including front/rear switching and the HTTPS
+  requirement when the app is reached over a network rather than on localhost;
 - browsers other than Chromium.
+
+---
+
+## Weeks 4-8 test coverage (added 9 December 2026)
+
+The suite grew from 137 to **187 backend tests**, plus **8 end-to-end browser tests**.
+
+### `backend/tests/test_advisory.py` (41 tests)
+
+Crop ranking, fertiliser arithmetic, trends, model gating, reports and the
+endpoints that expose them.
+
+The fertiliser tests assert **exact** values rather than ranges, on purpose. A
+recommendation that is quietly 15% out would satisfy a loose assertion and could cost a
+farmer a season, so the numbers are pinned to what the chemistry says:
+
+- DAP + urea together supply exactly the nitrogen required (±0.15 kg/ha)
+- DAP alone supplies exactly the phosphorus required
+- the three-stage schedule splits the urea total without losing or inventing any
+- per-acre is per-hectare ÷ 2.4710538147
+- bag counts always round **up**, so a farmer never buys too little
+
+The trend tests check direction is judged by *distance from ideal*, not by the number
+going up: pH rising from 6.5 to 8.5 must be reported as declining, because it is moving
+away from neutral. Changes below a per-measure noise floor must read as stable.
+
+The honesty tests are a safety net against a future change quietly dropping a
+disclaimer: every deficiency response must carry `trained_on_real_data: false`, and
+fusion must refuse both when the image model is missing **and** when it exists but was
+not trained on real data.
+
+### `backend/tests/test_pwa_and_assets.py` (9 tests)
+
+Cheap tests for things that break silently:
+
+- the service worker is served from `/` with `Service-Worker-Allowed: /` — served from
+  `/static/` it would control nothing and the app would not be installable
+- the manifest is valid JSON and every icon it names resolves
+- **every asset the worker precaches actually exists** — a renamed file would otherwise
+  make the whole install fail at runtime with no warning
+- `index.html` loads no third-party resources (the font is self-hosted, so an offline
+  install is not unstyled)
+
+### `tests/e2e/test_advisory_screens.py` (8 tests)
+
+Run separately, against a live server, because they need a browser:
+
+```bash
+pip install -r requirements-e2e.txt
+python -m playwright install chromium
+python run.py                       # one terminal
+python -m pytest tests/e2e -q       # another
+```
+
+They catch what only a browser notices: a page that throws on load, a route that falls
+through to the wrong page, a service worker that fails to register, markup that renders
+empty because a field vanished from the response. The last test asserts that **no page
+threw a JavaScript error during the entire walkthrough**.
+
+Navigation in these tests waits for `location.hash` to settle rather than calling
+`goto()` and continuing. Without that they are flaky: the app may still be finishing a
+render that ends in its own `go()` call, which moves the hash back underneath the test.
+Three consecutive runs were used to confirm stability.
+
+---
+
+## Cross-browser testing (added 10 December 2026)
+
+The end-to-end suite takes an engine from the `E2E_BROWSER` environment
+variable, so the same nine tests run against all three engines without a second
+copy of the code.
+
+```bash
+python run.py                                    # one terminal
+
+python -m playwright install firefox webkit      # once
+set E2E_BROWSER=chromium && python -m pytest tests/e2e -q
+set E2E_BROWSER=firefox  && python -m pytest tests/e2e -q
+set E2E_BROWSER=webkit   && python -m pytest tests/e2e -q
+```
+
+(On macOS or Linux use `E2E_BROWSER=firefox python -m pytest tests/e2e -q`.)
+
+**Status: all three engines pass.** Verified 10 December 2026 on Windows 11 with
+Playwright 1.49.1:
+
+| Engine | Version | Result |
+|---|---|---|
+| Chromium | 131.0.6778.33 (build v1148) | **9 passed** in 18.4 s |
+| Firefox | 132.0 (build v1466) | **9 passed** in 21.7 s |
+| WebKit | 18.2 (build v2104) | **9 passed** in 21.6 s |
+
+27 test runs across three rendering engines, no failures, and no
+engine-specific workarounds anywhere in the test code.
+
+WebKit was the one worth running: it is the engine behind Safari and iOS, where
+service workers and `getUserMedia` behave least like Chromium. Hash routing, the
+inline SVG charts, service worker registration and the language switch all
+behave identically there.
+
+What this does **not** cover: these are headless engines on a desktop. Real
+Safari on an iPhone and Chrome on a low-end Android handset remain untested —
+the camera capture path in particular, which needs a physical device.

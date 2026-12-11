@@ -21,7 +21,10 @@ Two ways to authenticate, both accepted everywhere:
 
 In Swagger UI: log in, copy the token, press **Authorize** at the top right, paste it.
 
-Tokens expire after 12 hours by default (`TOKEN_EXPIRE_HOURS` in `.env`).
+Tokens are **JSON Web Tokens** (RFC 7519) signed with HS256, carrying `sub` (the
+farmer id), `exp`, `iat`, `jti` and `typ: "access"`. Only HS256 is accepted on
+verification, so a token whose header claims `"alg": "none"` is rejected rather
+than trusted. They expire after 12 hours by default (`TOKEN_EXPIRE_HOURS` in `.env`).
 
 ---
 
@@ -101,6 +104,64 @@ Updates `full_name`, `phone` and `location`. Email and password cannot be change
 
 ---
 
+## Farms
+
+A farm is a field or plot. Soil tests can be linked to one, which gives per-farm
+history and averages. Linking is optional — a reading with no farm is still valid.
+
+### `POST /api/farms` → 201
+
+```json
+{
+  "name": "North field",
+  "village": "Ozar", "district": "Nashik", "state": "Maharashtra",
+  "area_acres": 4.5,
+  "soil_type": "black",
+  "irrigation_source": "drip",
+  "notes": "Bordered by the canal on the east."
+}
+```
+
+| Field | Rule |
+|---|---|
+| `name` | required, 1–80 characters, unique per farmer (409 otherwise) |
+| `village`, `district`, `state` | optional, up to 120 characters |
+| `area_acres` | optional, greater than 0 and at most 100000 |
+| `soil_type` | optional free text, as the farmer describes it |
+| `irrigation_source` | optional; one of `rainfed`, `canal`, `borewell`, `well`, `drip`, `sprinkler`, `tank`, `other` (case is normalised) |
+| `notes` | optional, up to 1000 characters |
+
+The response adds `soil_test_count`, `image_count` and `latest_sample_date`.
+
+### `GET /api/farms` → 200
+`limit` (1–100, default 50), `offset`, `search` (name, village or district),
+`sort` (`name`, `newest`, `oldest`).
+
+### `GET /api/farms/{id}` → 200
+
+```json
+{
+  "farm": { "...": "..." },
+  "statistics": { "count": 2, "nitrogen": { "average": 200.0, "minimum": 100.0, "maximum": 300.0 } },
+  "recent_tests": [ { "...": "..." } ]
+}
+```
+
+`statistics` covers only this farm's soil tests.
+
+### `PUT /api/farms/{id}` → 200
+Same body and rules as creation.
+
+### `DELETE /api/farms/{id}` → 204
+Soil tests recorded against the farm are **kept** and unlinked (`farm_id` becomes
+null), because a reading is evidence in its own right. Deleting the farmer's
+account does remove their farms, through `ON DELETE CASCADE`.
+
+### `GET /api/farms/{id}/soil-tests` → 200
+That farm's soil tests, newest sample first.
+
+---
+
 ## Soil test data
 
 Units: **N, P and K in kg/ha**, pH on the 0–14 scale, organic matter and moisture in
@@ -122,6 +183,7 @@ percent. If your mentor's lab reports NPK in mg/kg, say so — the limits are in
 
 | Field | Rule |
 |---|---|
+| `farm_id` | optional; must be one of your farms, 404 otherwise |
 | `sample_label` | required, 1–80 characters, cannot be only spaces |
 | `field_location`, `notes` | optional; blank is stored as null |
 | `sample_date` | optional, defaults to today; not in the future, not before 1990 |
@@ -145,7 +207,7 @@ curl -X POST http://127.0.0.1:8000/api/soil-tests \
 
 Query parameters: `limit` (1–100, default 20), `offset`, `search` (matches label or
 location, case-insensitive, wildcards treated literally), `sort` (`newest`, `oldest`,
-`sample_date_desc`, `sample_date_asc`).
+`sample_date_desc`, `sample_date_asc`), `farm_id` (only this farm's tests).
 
 ```json
 { "total": 12, "limit": 20, "offset": 0, "items": [ { "id": 7, "image_count": 2, "...": "..." } ] }
@@ -235,7 +297,9 @@ Response (abbreviated):
   "original_filename": "soil.jpg", "image_format": "jpeg",
   "file_size_bytes": 331327, "sha256": "b66003e5...",
   "width": 800, "height": 600, "processed_width": 512, "processed_height": 512,
-  "preprocessing": { "pipeline_version": "1.0", "steps": [ "..." ], "validation_checks": [ "..." ] },
+  "preprocessing": { "pipeline_version": "2.0", "steps": [ "..." ], "validation_checks": [ "..." ],
+                     "exif_orientation": 6, "orientation_applied": "rotate 90\u00b0 clockwise",
+                     "segmentation": { "applied": true, "foreground_ratio": 0.78 } },
   "quality": { "brightness_mean_0_255": 109.6, "contrast_std_0_255": 15.9,
                "sharpness_laplacian_var": 3125.6, "clipped_pixel_ratio": 0.0,
                "warnings": [], "acceptable": true,
@@ -246,7 +310,9 @@ Response (abbreviated):
                       "note": "Descriptive colour statistics of the photo only..." },
   "urls": { "original": "/api/images/1/file/original",
             "processed": "/api/images/1/file/processed",
-            "comparison": "/api/images/1/file/comparison" }
+            "segmented": "/api/images/1/file/segmented",
+            "comparison": "/api/images/1/file/comparison",
+            "augmentations": "/api/images/1/augmentations" }
 }
 ```
 
@@ -274,12 +340,18 @@ Full metadata, preprocessing record, quality metrics and colour statistics.
 `{"soil_test_id": 3}` to link, `{"soil_test_id": null}` to unlink.
 
 ### `GET /api/images/{id}/file/{variant}` → 200
-`variant` is `original`, `processed` or `comparison`. Returns the image file itself.
+`variant` is `original`, `processed`, `segmented` or `comparison`. Returns the image
+file itself. `segmented` is the GrabCut result with the background blacked out.
 Any other variant is a 422. If the record exists but the file is missing from disk, the
 404 says exactly that.
 
+### `GET /api/images/{id}/augmentations` → 200
+`count` (1–8, default 4). Renders a PNG contact sheet of feature-preserving
+augmented variants of the processed image. Generated on request and **never
+stored** — augmentation belongs to model training, not to the farmer's record.
+
 ### `DELETE /api/images/{id}` → 204
-Removes the record and all three files.
+Removes the record and all four files.
 
 ---
 
@@ -296,15 +368,110 @@ If PostgreSQL is unreachable, `database` is `"unavailable"` — and the status i
 200, because the API itself is answering.
 
 ### `GET /api/dashboard/summary` → 200
-Soil test count, image count, linked image count, the statistics block, the five most
-recent tests and the four most recent images.
+Farm count, soil test count, image count, linked image count, the statistics block,
+the five most recent tests and the four most recent images.
+
+---
+
+## Analysis and advisory (Weeks 4-8)
+
+Every response in this section carries its own provenance. Read `is_trained_model`,
+`method` and `trained_on_real_data` before presenting any number as a result.
+
+### `GET /api/ml/status` → 200
+Public (no token): it describes the software, not any farmer. Reports what each model
+is and what it was trained on. The deficiency model always reports
+`trained_on_real_data: false` with its synthetic-data warning; the soil-type CNN
+reports whether weights are present at all.
+
+### `GET /api/crops` → 200
+Public. The 16-crop reference table: `key` (stable, used for translation), name,
+family, ideal and tolerable pH, water need, seasons and recommended N:P₂O₅:K₂O.
+
+### `GET /api/soil-tests/{id}/analysis` → 200
+The full picture for one soil test:
+
+| Block | What it is |
+|---|---|
+| `soil_health_score` | 0–100 weighted heuristic, with per-measure components and the weights used |
+| `deficiency_diagnosis` | `HistGradientBoostingClassifier` over six classes, with `probabilities`, `shap_contributions` and an `explanation` |
+| `soil_type_from_image` | `null` unless a trained CNN is present |
+| `hybrid_fusion` | `fused: false` plus a `reason` whenever the image model is missing **or** was not trained on real data; the soil-test prediction then passes through unchanged |
+| `threshold_interpretation` | published low/medium/high bands, pH class and observations |
+| `explainability` | the SHAP contributions again, with a note on how to read them |
+
+### `GET /api/soil-tests/{id}/crops` → 200
+Crops ranked for this soil. Weights: pH 0.30, nutrients 0.32, water 0.15, organic
+matter 0.10, moisture 0.08, season 0.05. Each entry carries its `reasons`.
+
+### `GET /api/soil-tests/{id}/fertiliser` → 200
+Quantities per hectare and per acre for urea, DAP and MOP, plus organic manure, a
+whole-field total with 50 kg bag counts, and a three-stage schedule.
+
+Arithmetic worth knowing, because the tests pin it exactly: DAP meets the phosphorus
+requirement first and the nitrogen it also supplies is subtracted before urea is
+calculated, so DAP + urea supply exactly the nitrogen needed. Bag counts always round
+**up**, so a farmer never buys too little.
+
+### `GET /api/soil-tests/{id}/advisory` → 200
+Soil health, deficiency, crop ranking and the fertiliser plan in one response — what
+the Crop advisory screen and the advisory PDF are built from.
+
+### `GET /api/farms/{farm_id}/trends` → 200
+### `GET /api/trends` → 200
+Change, percent change, least-squares slope per year, minimum, maximum and current
+status for all six measures, plus severity-sorted alerts and a condition summary.
+
+Direction is **not** simply "the number went up". N, P, K and organic matter are better
+higher; pH is better closer to 6.75 and moisture closer to 25%, so pH rising from 6.5 to
+8.5 is reported as `declining`. Changes below a per-measure noise floor are `stable`.
+
+`sufficient_data: false` when there are fewer than two readings.
+
+### `GET /api/compare?ids=3,7,11` → 200
+Two to ten soil tests side by side. 422 for fewer than two, more than ten, or
+non-numeric ids; 404 if any id is not yours.
+
+> **Note the path.** This is `/api/compare`, not `/api/soil-tests/compare`. The latter
+> collides with `/api/soil-tests/{test_id}`, and which one wins depends only on router
+> registration order — it was parsed as a test id called "compare" and rejected with
+> "must be a number". A separate path cannot break that way.
+
+### `GET /api/images/{id}/classify` → 200
+Soil type from the photograph. **With no trained weights this returns
+`available: false`, `label: null`, `confidence: null`** and a note explaining why. It
+does not guess.
+
+### `GET /api/images/{id}/grad-cam` → 200 (PNG) | 409
+A heat map of where the network looked. 409 when there is no trained model, with the
+reason in the body. Grad-CAM shows where the network looked, not whether it was right.
+
+### `GET /api/soil-tests/{id}/report.pdf?kind=soil|advisory` → 200 (PDF)
+A downloadable report. `kind=soil` is the analysis, `kind=advisory` the crop and
+fertiliser plan. Every PDF embeds the same limitations notice as the screens. 422 for
+an unknown `kind`.
+
+---
+
+## Progressive web app routes
+
+| Route | Why it is served from the root |
+|---|---|
+| `GET /sw.js` | A service worker only controls the path it is served from. Served from `/static/` it would control `/static/` alone, so navigations would never be cached and the app would not be installable. Sent with `Service-Worker-Allowed: /`. |
+| `GET /manifest.webmanifest` | The install manifest. |
+| `GET /static/offline.html` | Shown when a navigation fails and nothing is cached. |
+
+The worker caches the app shell but **never** `/api` responses or stored images: a
+stale soil reading shown as current could lead to the wrong fertiliser being applied,
+so an honest error is better. Logging out clears every cache.
 
 ---
 
 ## Security notes
 
 - Passwords: PBKDF2-SHA256, 240,000 iterations, per-user random salt.
-- Tokens: HMAC-SHA256 signed; any tampering is rejected.
+- Tokens: JWT signed with HS256. Tampering, an `alg: none` header, a signature from
+  another key and expiry are all rejected.
 - Every record is scoped to the logged-in farmer. Another farmer's record returns 404,
   not 403, so the API does not confirm that the id exists.
 - Uploaded filenames are stripped of directory components; files are stored under

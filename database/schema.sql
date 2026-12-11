@@ -5,8 +5,11 @@
 -- connection, so running this file manually is OPTIONAL.
 --
 -- Relationships
+--   farmers 1 ──< farms               (ON DELETE CASCADE)
 --   farmers 1 ──< soil_tests          (ON DELETE CASCADE)
 --   farmers 1 ──< soil_images         (ON DELETE CASCADE)
+--   farms   1 ──< soil_tests          (optional link, ON DELETE SET NULL:
+--                                      deleting a farm keeps its soil tests)
 --   soil_tests 1 ──< soil_images      (optional link, ON DELETE SET NULL:
 --                                      deleting a test keeps its images)
 --
@@ -27,9 +30,28 @@ CREATE TABLE IF NOT EXISTS farmers (
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS farms (
+    id                 SERIAL PRIMARY KEY,
+    farmer_id          INTEGER      NOT NULL REFERENCES farmers (id) ON DELETE CASCADE,
+    name               VARCHAR(80)  NOT NULL,            -- unique per farmer
+    village            VARCHAR(120),
+    district           VARCHAR(120),
+    state              VARCHAR(120),
+    area_acres         NUMERIC(10,2),                    -- area in acres
+    soil_type          VARCHAR(60),                      -- as reported by the farmer
+    irrigation_source  VARCHAR(40),                      -- rainfed, canal, borewell, drip, ...
+    notes              TEXT,
+    created_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT uq_farms_farmer_name UNIQUE (farmer_id, name),
+    CONSTRAINT ck_farms_area CHECK (area_acres IS NULL OR (area_acres > 0 AND area_acres <= 100000))
+);
+CREATE INDEX IF NOT EXISTS ix_farms_farmer_created ON farms (farmer_id, created_at);
+
 CREATE TABLE IF NOT EXISTS soil_tests (
     id              SERIAL PRIMARY KEY,
     farmer_id       INTEGER      NOT NULL REFERENCES farmers (id) ON DELETE CASCADE,
+    farm_id         INTEGER      REFERENCES farms (id) ON DELETE SET NULL,
     sample_label    VARCHAR(80)  NOT NULL,
     field_location  VARCHAR(120),
     sample_date     DATE         NOT NULL,
@@ -50,6 +72,7 @@ CREATE TABLE IF NOT EXISTS soil_tests (
     CONSTRAINT ck_soil_tests_moisture       CHECK (moisture >= 0 AND moisture <= 100)
 );
 CREATE INDEX IF NOT EXISTS ix_soil_tests_farmer_created ON soil_tests (farmer_id, created_at);
+CREATE INDEX IF NOT EXISTS ix_soil_tests_farm           ON soil_tests (farm_id);
 
 CREATE TABLE IF NOT EXISTS soil_images (
     id                   SERIAL PRIMARY KEY,
@@ -58,6 +81,7 @@ CREATE TABLE IF NOT EXISTS soil_images (
     original_filename    VARCHAR(255) NOT NULL,        -- name supplied by the user (sanitised)
     stored_filename      VARCHAR(255) NOT NULL UNIQUE, -- random UUID name on disk
     processed_filename   VARCHAR(255) NOT NULL,        -- OpenCV output (PNG)
+    segmented_filename   VARCHAR(255) NOT NULL,        -- GrabCut background removed (PNG)
     comparison_filename  VARCHAR(255) NOT NULL,        -- before/after image (JPEG)
     image_format         VARCHAR(10)  NOT NULL,        -- detected from file content: jpeg/png/webp
     file_size_bytes      INTEGER      NOT NULL,

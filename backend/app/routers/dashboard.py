@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..database import check_database, get_db
 from ..deps import get_current_farmer
-from ..models import Farmer, SoilImage, SoilTest
+from ..models import Farm, Farmer, SoilImage, SoilTest
 from .images import image_to_out
 from .soil_tests import _image_counts, compute_stats, to_out
 
@@ -20,6 +20,7 @@ def health():
 
 @router.get("/api/dashboard/summary", summary="Counts, averages and recent activity for the dashboard")
 def summary(farmer: Farmer = Depends(get_current_farmer), db: Session = Depends(get_db)):
+    farm_total = db.scalar(select(func.count()).where(Farm.farmer_id == farmer.id))
     image_total = db.scalar(select(func.count()).where(SoilImage.farmer_id == farmer.id))
     linked = db.scalar(select(func.count()).where(SoilImage.farmer_id == farmer.id, SoilImage.soil_test_id.is_not(None)))
     recent_tests = db.scalars(select(SoilTest).where(SoilTest.farmer_id == farmer.id)
@@ -30,6 +31,7 @@ def summary(farmer: Farmer = Depends(get_current_farmer), db: Session = Depends(
     stats = compute_stats(db, farmer.id)
     return {
         "farmer": {"id": farmer.id, "full_name": farmer.full_name},
+        "farm_count": farm_total,
         "soil_test_count": stats.count,
         "image_count": image_total,
         "linked_image_count": linked,

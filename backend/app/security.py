@@ -1,16 +1,28 @@
-"""Password hashing (PBKDF2-SHA256, standard library) and signed login tokens (HMAC-SHA256)."""
-import base64
+"""Password hashing (PBKDF2-SHA256, standard library) and JWT access tokens (HS256).
+
+Tokens are standards-compliant JSON Web Tokens (RFC 7519) issued with PyJWT.
+Claims used:
+    sub  subject  - the farmer's id, as a string (the RFC requires a string)
+    exp  expiry   - set from TOKEN_EXPIRE_HOURS; PyJWT rejects expired tokens
+    iat  issued   - when the token was created
+    jti  token id - a random identifier, so individual tokens can be told apart
+    typ            - "access", to distinguish future token kinds
+"""
 import hashlib
 import hmac
-import json
 import secrets
-import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import jwt
 
 from .config import settings
 
 PBKDF2_ITERATIONS = 240_000
+JWT_ALGORITHM = "HS256"
 
 
+# ---------------------------------------------------------------- passwords
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ITERATIONS)
@@ -28,33 +40,40 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
-def _b64(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
-def _unb64(text: str) -> bytes:
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
-def _sign(payload: str) -> str:
-    return _b64(hmac.new(settings.secret_key.encode(), payload.encode(), hashlib.sha256).digest())
-
-
+# ---------------------------------------------------------------- JWT
 def create_token(farmer_id: int) -> tuple[str, int]:
+    """Return (encoded JWT, lifetime in seconds)."""
     ttl = settings.token_expire_hours * 3600
-    payload = _b64(json.dumps({"sub": farmer_id, "exp": int(time.time()) + ttl}).encode())
-    return f"{payload}.{_sign(payload)}", ttl
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(farmer_id),
+        "iat": now,
+        "exp": now + timedelta(seconds=ttl),
+        "jti": uuid.uuid4().hex,
+        "typ": "access",
+    }
+    token = jwt.encode(payload, settings.secret_key, algorithm=JWT_ALGORITHM)
+    return token, ttl
 
 
 def decode_token(token: str) -> int | None:
-    """Return the farmer id if the token is authentic and unexpired, else None."""
+    """Return the farmer id if the JWT is authentic and unexpired, else None.
+
+    Only HS256 is accepted, so a token whose header claims "alg": "none" or
+    another algorithm is rejected rather than trusted.
+    """
     try:
-        payload, signature = token.split(".")
-        if not hmac.compare_digest(signature, _sign(payload)):
-            return None
-        data = json.loads(_unb64(payload))
-        if int(data["exp"]) < time.time():
-            return None
-        return int(data["sub"])
-    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        payload = jwt.decode(
+            token,
+            settings.secret_key,
+            algorithms=[JWT_ALGORITHM],
+            options={"require": ["sub", "exp"]},
+        )
+    except jwt.InvalidTokenError:
+        return None
+    if payload.get("typ") != "access":
+        return None
+    try:
+        return int(payload["sub"])
+    except (KeyError, TypeError, ValueError):
         return None

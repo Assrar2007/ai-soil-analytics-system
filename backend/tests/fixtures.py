@@ -26,3 +26,21 @@ def encode(img: np.ndarray, ext: str = ".jpg") -> bytes:
     ok, buf = cv2.imencode(ext, img)
     assert ok
     return buf.tobytes()
+
+
+def exif_app1(orientation: int) -> bytes:
+    """A minimal EXIF APP1 segment carrying only the Orientation tag."""
+    import struct
+    tiff = b"II*\x00" + struct.pack("<I", 8)
+    tiff += struct.pack("<H", 1)                                  # one IFD entry
+    tiff += struct.pack("<HHI", 0x0112, 3, 1)                     # Orientation, SHORT, count 1
+    tiff += struct.pack("<HH", orientation, 0)                    # value (padded to 4 bytes)
+    tiff += struct.pack("<I", 0)                                  # no next IFD
+    payload = b"Exif\x00\x00" + tiff
+    return b"\xff\xe1" + struct.pack(">H", len(payload) + 2) + payload
+
+
+def jpeg_with_orientation(img, orientation: int) -> bytes:
+    """Encode img as JPEG and insert an EXIF Orientation tag."""
+    jpg = encode(img, ".jpg")
+    return jpg[:2] + exif_app1(orientation) + jpg[2:]

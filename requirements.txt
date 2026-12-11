@@ -8,3 +8,11 @@ psycopg2-binary==2.9.10
 opencv-python-headless==4.10.0.84
 numpy==2.1.3
 python-dotenv==1.0.1
+PyJWT==2.15.0
+# Week 5 deficiency model and explainability, Week 8 PDF reports
+scikit-learn==1.9.1
+# scipy arrives with scikit-learn, but Week 7's regression imports it directly
+# (stats.linregress, stats.theilslopes, stats.t), so it is declared here too.
+scipy==1.18.1
+shap==0.54.1
+reportlab==5.0.1

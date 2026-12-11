@@ -52,12 +52,67 @@ def test_protected_endpoints_require_auth(client):
     assert client.get("/api/soil-tests", headers={"Authorization": "Bearer garbage"}).status_code == 401
 
 
+def test_token_is_a_valid_jwt(client):
+    """The access token is a standards-compliant JWT with the expected claims."""
+    import jwt as pyjwt
+    from backend.app.config import settings
+
+    headers, farmer = register(client)
+    token = headers["Authorization"].split()[1]
+    assert token.count(".") == 2, "a JWT has three dot-separated parts"
+
+    header = pyjwt.get_unverified_header(token)
+    assert header["alg"] == "HS256" and header["typ"] == "JWT"
+
+    claims = pyjwt.decode(token, settings.secret_key, algorithms=["HS256"])
+    assert claims["sub"] == str(farmer["id"])
+    assert claims["typ"] == "access"
+    assert claims["exp"] > claims["iat"]
+    assert len(claims["jti"]) == 32
+
+
 def test_tampered_token_rejected(client):
     headers, _ = register(client)
     token = headers["Authorization"].split()[1]
-    payload, sig = token.split(".")
-    bad = {"Authorization": f"Bearer {payload[:-2]}AA.{sig}"}
-    assert client.get("/api/auth/me", headers=bad).status_code == 401
+    head, payload, sig = token.split(".")
+    for bad_token in (
+        f"{head}.{payload[:-2]}AA.{sig}",   # payload altered
+        f"{head}.{payload}.{sig[:-2]}AA",   # signature altered
+        f"{head}.{payload}",                # signature removed
+        "not.a.jwt",
+    ):
+        r = client.get("/api/auth/me", headers={"Authorization": f"Bearer {bad_token}"})
+        assert r.status_code == 401, bad_token
+
+
+def test_unsigned_alg_none_token_rejected(client):
+    """A token claiming "alg": "none" must not be accepted."""
+    import jwt as pyjwt
+
+    headers, farmer = register(client)
+    forged = pyjwt.encode({"sub": str(farmer["id"]), "typ": "access",
+                           "exp": 9999999999}, key="", algorithm="none")
+    r = client.get("/api/auth/me", headers={"Authorization": f"Bearer {forged}"})
+    assert r.status_code == 401
+
+
+def test_token_signed_with_another_key_rejected(client):
+    import jwt as pyjwt
+
+    headers, farmer = register(client)
+    forged = pyjwt.encode({"sub": str(farmer["id"]), "typ": "access",
+                           "exp": 9999999999}, key="a-different-secret", algorithm="HS256")
+    r = client.get("/api/auth/me", headers={"Authorization": f"Bearer {forged}"})
+    assert r.status_code == 401
+
+
+def test_expired_token_rejected(client, monkeypatch):
+    from backend.app.config import settings
+    from backend.app import security
+
+    monkeypatch.setattr(settings, "token_expire_hours", -1)   # already expired
+    headers, _ = register(client)
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
 
 
 def test_update_profile(client):

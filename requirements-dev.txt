@@ -1,4 +1,6 @@
+# Development and test dependencies.
+# setup.bat installs this file, so it must pull in the runtime requirements too.
 -r requirements.txt
-# Automated test suite
+
 pytest==8.3.4
 httpx==0.28.1

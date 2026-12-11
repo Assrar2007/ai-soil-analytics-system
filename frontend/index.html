@@ -5,13 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Soil Analytics</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'><rect width='10' height='2' fill='%234b3a2c'/><rect y='2' width='10' height='3' fill='%236e5340'/><rect y='5' width='10' height='3' fill='%239a7a58'/><rect y='8' width='10' height='4' fill='%23c4ab86'/></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
   <link rel="stylesheet" href="/static/css/styles.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#2b221b">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Soil Analytics">
 </head>
 <body>
   <noscript><p style="padding:24px">This application needs JavaScript enabled.</p></noscript>
+  <div class="offline-bar" id="offline-bar" role="status" hidden>You are offline. Saved soil records cannot be loaded.</div>
   <div id="app"><div class="loading">Loading…</div></div>
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
   <dialog id="confirm-dialog">
@@ -22,6 +26,10 @@
       <button class="btn danger" value="ok" id="confirm-ok">Delete</button>
     </div>
   </dialog>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/voice.js"></script>
+  <script src="/static/js/pwa.js"></script>
   <script src="/static/js/app.js"></script>
+  <script src="/static/js/advisory.js"></script>
 </body>
 </html>

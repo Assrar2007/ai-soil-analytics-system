@@ -1,0 +1,143 @@
+# Continuous integration: runs the test suite against a real PostgreSQL.
+#
+# NOT YET RUN ON GITHUB. This workflow was written against the same commands
+# used locally (where all 254 tests pass, verified 11 Dec 2026), but it has not
+# executed on GitHub Actions, so treat the first run as the real check. The
+# commands themselves are the ones used locally, including the working
+# directory, which was checked rather than assumed.
+
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: soil
+          POSTGRES_PASSWORD: soil_ci_password
+          POSTGRES_DB: soil_analytics_test
+        ports: ["5432:5432"]
+        # Without this the job starts connecting before Postgres is listening.
+        options: >-
+          --health-cmd "pg_isready -U soil"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install OpenCV's runtime libraries
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libglib2.0-0
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+          # boto3 + moto, so the S3 backend tests run rather than skipping.
+          pip install -r requirements-s3.txt
+
+      - name: Write the test configuration
+        run: |
+          cat > .env <<'ENVEOF'
+          DATABASE_URL=postgresql+psycopg2://soil:soil_ci_password@127.0.0.1:5432/soil_analytics_test
+          TEST_DATABASE_URL=postgresql+psycopg2://soil:soil_ci_password@127.0.0.1:5432/soil_analytics_test
+          SECRET_KEY=ci-only-key-not-used-outside-this-job-0123456789abcdef
+          STORAGE_DIR=./storage
+          ENVEOF
+
+      - name: Run the test suite
+        working-directory: backend
+        run: python -m pytest -q
+
+      - name: Check the frontend parses
+        run: |
+          for f in frontend/js/*.js frontend/sw.js; do node --check "$f"; done
+
+      # These exercise real functions from the shipped frontend files against
+      # recorded payloads. They exist because two bugs reached a running app
+      # that no backend test could have caught: a page stuck on "Loading..."
+      # from a leftover placeholder, and cloud speech silently disabled for a
+      # whole session by a cached failure.
+      - name: Run the frontend render checks
+        run: |
+          node tests/render/check_regression_block.js
+          node tests/render/check_voice_cloud_path.js
+
+  # The Dockerfile has never been built in development: the sandbox had no
+  # Docker daemon, and when one was started it could not reach Docker Hub to
+  # pull the base image. GitHub Actions can do both, so this job is where the
+  # image gets built and run for the first time.
+  #
+  # It does not just build. It starts the container against a real PostgreSQL
+  # and waits for the health check to report the database connected, because a
+  # build that succeeds and a container that serves are different claims.
+  docker:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: soil
+          POSTGRES_PASSWORD: soil_ci_password
+          POSTGRES_DB: soil_analytics
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U soil"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t soil-analytics:ci .
+
+      - name: Start the container
+        run: |
+          docker run -d --name soil --network host \
+            -e DATABASE_URL="postgresql+psycopg2://soil:soil_ci_password@127.0.0.1:5432/soil_analytics" \
+            -e SECRET_KEY="ci-only-key-not-used-outside-this-job-0123456789abcdef" \
+            soil-analytics:ci
+
+      - name: Wait for the health check to pass
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/api/health | grep -q '"database":"ok"'; then
+              echo "Container healthy after ${i} attempt(s)."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The container never reported a healthy database."
+          docker logs soil
+          exit 1
+
+      - name: Check the app is actually serving the frontend
+        run: |
+          curl -fsS http://127.0.0.1:8000/ | grep -qi "soil" \
+            || { echo "::error::The root page did not serve."; docker logs soil; exit 1; }
+
+      - name: Show container logs
+        if: always()
+        run: docker logs soil || true
+
+      - name: Stop the container
+        if: always()
+        run: docker rm -f soil || true

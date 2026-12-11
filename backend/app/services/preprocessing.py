@@ -10,7 +10,7 @@ from ..config import settings  # noqa: F401
 import cv2
 import numpy as np
 
-PIPELINE_VERSION = "1.0"
+PIPELINE_VERSION = "2.0"
 
 
 def _to_hex(bgr) -> str:
@@ -85,6 +85,100 @@ def color_features(image: np.ndarray, clusters: int = 3) -> dict:
     }
 
 
+def remove_background(image: np.ndarray, iterations: int = 3) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Separate the soil sample from its surroundings with GrabCut.
+
+    GrabCut is initialised with a rectangle covering the central 80% of the frame,
+    which is assumed to be soil; the border is treated as probable background. It
+    is useful when the photo includes a hand, a tray rim, grass or sky around the
+    sample. On a frame that is entirely soil it keeps nearly everything, which is
+    the correct result rather than a failure.
+
+    Returns (masked image on black, binary mask, info).
+    """
+    h, w = image.shape[:2]
+    margin_x, margin_y = int(w * 0.10), int(h * 0.10)
+    rect = (margin_x, margin_y, w - 2 * margin_x, h - 2 * margin_y)
+
+    mask = np.zeros((h, w), np.uint8)
+    bgd_model = np.zeros((1, 65), np.float64)
+    fgd_model = np.zeros((1, 65), np.float64)
+    try:
+        cv2.grabCut(image, mask, rect, bgd_model, fgd_model, iterations, cv2.GC_INIT_WITH_RECT)
+    except cv2.error:
+        # GrabCut can fail on degenerate input (e.g. a perfectly uniform image).
+        full = np.ones((h, w), np.uint8)
+        return image.copy(), full, {
+            "applied": False,
+            "reason": "GrabCut could not segment this image; the full frame was kept.",
+            "foreground_ratio": 1.0,
+        }
+
+    binary = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD), 1, 0).astype(np.uint8)
+    # Tidy the mask: close small holes, drop specks.
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
+    binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
+
+    ratio = float(binary.mean())
+    if ratio < 0.10:
+        # Almost everything was called background - that is more likely a bad
+        # segmentation than a photo that is 90% background, so keep the frame.
+        full = np.ones((h, w), np.uint8)
+        return image.copy(), full, {
+            "applied": False,
+            "reason": f"Segmentation kept only {ratio:.0%} of the frame, so it was discarded and the full image kept.",
+            "foreground_ratio": 1.0,
+        }
+
+    masked = image * binary[:, :, None]
+    return masked, binary, {
+        "applied": True,
+        "foreground_ratio": round(ratio, 4),
+        "init_rect_xywh": list(rect),
+        "iterations": iterations,
+        "note": "Pixels outside the detected sample are set to black. The soil region itself is unchanged.",
+    }
+
+
+def augment(image: np.ndarray, count: int = 4, seed: int = 0) -> list[dict]:
+    """Feature-preserving augmentation for a future training pipeline.
+
+    Every transform here leaves the soil's colour statistics essentially intact,
+    because colour is the signal a soil model would learn from:
+
+      * flips and 90-degree rotations    - no interpolation, no colour change
+      * small rotations (max 12 degrees) - reflected border, no black corners
+      * mild brightness/contrast jitter  - simulates different light, bounded so
+                                           hue and saturation are not distorted
+
+    Deliberately excluded: hue shifts, channel swaps, heavy colour jitter and
+    grayscale conversion, all of which would destroy the feature of interest.
+    """
+    rng = np.random.default_rng(seed)
+    out: list[dict] = []
+    for i in range(count):
+        kind = i % 4
+        img = image
+        if kind == 0:
+            img, name, params = cv2.flip(image, 1), "flip_horizontal", {}
+        elif kind == 1:
+            img, name, params = cv2.rotate(image, cv2.ROTATE_90_CLOCKWISE), "rotate_90", {}
+        elif kind == 2:
+            angle = float(rng.uniform(-12, 12))
+            h, w = image.shape[:2]
+            m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+            img = cv2.warpAffine(image, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+            name, params = "rotate_small", {"angle_degrees": round(angle, 2)}
+        else:
+            alpha = float(rng.uniform(0.92, 1.08))   # contrast
+            beta = float(rng.uniform(-12, 12))       # brightness
+            img = cv2.convertScaleAbs(image, alpha=alpha, beta=beta)
+            name, params = "brightness_contrast", {"alpha": round(alpha, 3), "beta": round(beta, 1)}
+        out.append({"image": img, "transform": name, "params": params})
+    return out
+
+
 def build_comparison(before: np.ndarray, after: np.ndarray) -> np.ndarray:
     size = before.shape[0]
     bar = 34
@@ -98,12 +192,21 @@ def build_comparison(before: np.ndarray, after: np.ndarray) -> np.ndarray:
     return canvas
 
 
-def preprocess(image: np.ndarray, size: int) -> dict:
-    """Run the pipeline. Returns processed image, comparison image and metadata."""
+def preprocess(image: np.ndarray, size: int, orientation_applied: str = "none",
+               exif_orientation: int | None = None) -> dict:
+    """Run the pipeline. Returns processed images, comparison image and metadata."""
     steps = [{
         "step": "decode",
-        "detail": "Decoded with cv2.imdecode(IMREAD_COLOR) into 3-channel BGR; alpha and greyscale are converted.",
-        "why": "Every later step needs the same colour layout.",
+        "detail": "Decoded with cv2.imdecode(IMREAD_COLOR | IMREAD_IGNORE_ORIENTATION) into 3-channel BGR; "
+                  "alpha and greyscale are converted.",
+        "why": "Every later step needs the same colour layout. Orientation is ignored here so it can be "
+               "applied explicitly in the next step rather than silently by OpenCV.",
+    }, {
+        "step": "exif_orientation",
+        "params": {"exif_orientation": exif_orientation, "transform": orientation_applied},
+        "why": "Phone cameras record rotation in EXIF instead of rotating the pixels, so a portrait photo "
+               "would otherwise be processed sideways. The transform is applied before anything else and "
+               "recorded here.",
     }]
 
     cropped, crop_info = resize_and_center_crop(image, size)
@@ -125,6 +228,15 @@ def preprocess(image: np.ndarray, size: int) -> dict:
 
     colors = color_features(denoised)
 
+    segmented, fg_mask, seg_info = remove_background(denoised)
+    steps.append({
+        "step": "grabcut_background_removal",
+        "params": {k: v for k, v in seg_info.items() if k != "note"},
+        "why": "Separates the soil sample from whatever surrounds it (a hand, a tray rim, grass). "
+               "Produces a segmented copy; the enhanced image below keeps the full frame, so nothing "
+               "is lost if the segmentation is imperfect.",
+    })
+
     lab = cv2.cvtColor(denoised, cv2.COLOR_BGR2LAB)
     l_channel, a_channel, b_channel = cv2.split(lab)
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
@@ -144,6 +256,9 @@ def preprocess(image: np.ndarray, size: int) -> dict:
 
     return {
         "processed": enhanced,
+        "segmented": segmented,
+        "segmentation": seg_info,
+        "foreground_mask": fg_mask,
         "comparison": build_comparison(cropped, enhanced),
         "steps": steps,
         "quality": quality,

@@ -44,12 +44,13 @@ import cv2  # noqa: E402
 
 from backend.app.config import settings  # noqa: E402
 from backend.app.services.image_validation import ImageValidationError, validate_image_bytes  # noqa: E402
-from backend.app.services.preprocessing import PIPELINE_VERSION, preprocess  # noqa: E402
+from backend.app.services.preprocessing import PIPELINE_VERSION, augment, preprocess  # noqa: E402
 
 CSV_COLUMNS = [
     "label", "source_file", "processed_file", "format", "file_size_bytes", "sha256",
     "original_width", "original_height", "processed_width", "processed_height",
     "brightness", "contrast", "sharpness", "clipped_ratio", "quality_acceptable", "quality_warnings",
+    "exif_orientation", "orientation_applied", "foreground_ratio",
     "mean_hex", "mean_L", "mean_a", "mean_b", "dominant_1_hex", "dominant_1_share", "pipeline_version",
 ]
 
@@ -68,6 +69,9 @@ def main() -> int:
     parser.add_argument("--out", default=str(PROJECT_ROOT / "dataset" / "processed"))
     parser.add_argument("--size", type=int, default=settings.processed_size)
     parser.add_argument("--dry-run", action="store_true", help="Validate only; write no files.")
+    parser.add_argument("--augment", type=int, default=0, metavar="N",
+                        help="Also write N feature-preserving augmented copies per image "
+                             "(training pipeline only; originals are never replaced).")
     args = parser.parse_args()
 
     raw_dir, out_dir = Path(args.raw), Path(args.out)
@@ -103,11 +107,18 @@ def main() -> int:
             continue
         seen_hashes[v.sha256] = path.name
 
-        result = preprocess(v.image, args.size)
+        result = preprocess(v.image, args.size, orientation_applied=v.orientation_applied,
+                            exif_orientation=v.exif_orientation)
         processed_name = f"{label}__{path.stem}.png"
         if not args.dry_run:
             target_dir = out_dir / label
             target_dir.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(target_dir / f"{label}__{path.stem}_segmented.png"), result["segmented"])
+            if args.augment:
+                aug_dir = out_dir / label / "augmented"
+                aug_dir.mkdir(parents=True, exist_ok=True)
+                for n, a in enumerate(augment(result["processed"], count=args.augment, seed=abs(hash(path.name)) % 10000), 1):
+                    cv2.imwrite(str(aug_dir / f"{label}__{path.stem}_aug{n}_{a['transform']}.png"), a["image"])
             if not cv2.imwrite(str(target_dir / processed_name), result["processed"]):
                 failures.append({"file": str(path.relative_to(raw_dir)), "label": label,
                                  "reason": "OpenCV could not write the processed file", "check": "write_file"})
@@ -123,6 +134,8 @@ def main() -> int:
             "brightness": q["brightness_mean_0_255"], "contrast": q["contrast_std_0_255"],
             "sharpness": q["sharpness_laplacian_var"], "clipped_ratio": q["clipped_pixel_ratio"],
             "quality_acceptable": q["acceptable"], "quality_warnings": " | ".join(q["warnings"]),
+            "exif_orientation": v.exif_orientation or "", "orientation_applied": v.orientation_applied,
+            "foreground_ratio": result["segmentation"].get("foreground_ratio", ""),
             "mean_hex": c["mean_hex"], "mean_L": c["mean_lab"][0], "mean_a": c["mean_lab"][1], "mean_b": c["mean_lab"][2],
             "dominant_1_hex": c["dominant_colors"][0]["hex"], "dominant_1_share": c["dominant_colors"][0]["share"],
             "pipeline_version": PIPELINE_VERSION,
@@ -138,6 +151,7 @@ def main() -> int:
         "generated_by": "dataset/tools/build_dataset.py",
         "pipeline_version": PIPELINE_VERSION,
         "processed_size": [args.size, args.size],
+        "augmented_copies_per_image": args.augment,
         "images_found": len(images),
         "images_accepted": len(rows),
         "images_rejected": len(failures),

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import get_current_farmer
-from ..models import Farmer, SoilImage, SoilTest
+from ..models import Farm, Farmer, SoilImage, SoilTest
 from ..schemas import SoilImageOut, SoilTestIn, SoilTestOut, SoilTestPage, SoilTestStats, StatBlock
 from ..services.advisory import interpret
 from .images import image_to_out
@@ -28,7 +28,19 @@ def _image_counts(db: Session, ids: list[int]) -> dict[int, int]:
 def to_out(test: SoilTest, count: int = 0) -> SoilTestOut:
     out = SoilTestOut.model_validate(test)
     out.image_count = count
+    out.farm_name = test.farm.name if test.farm is not None else None
     return out
+
+
+def _owned_farm_id(db: Session, farmer: Farmer, farm_id: int | None) -> int | None:
+    """Validate that a farm id belongs to this farmer. None means 'not linked'."""
+    if farm_id is None:
+        return None
+    farm = db.get(Farm, farm_id)
+    if farm is None or farm.farmer_id != farmer.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND,
+                            f"Farm #{farm_id} was not found, so the soil test cannot be linked to it.")
+    return farm_id
 
 
 def get_owned_test(db: Session, farmer: Farmer, test_id: int) -> SoilTest:
@@ -42,6 +54,7 @@ def get_owned_test(db: Session, farmer: Farmer, test_id: int) -> SoilTest:
 def create_test(body: SoilTestIn, farmer: Farmer = Depends(get_current_farmer), db: Session = Depends(get_db)):
     data = body.model_dump()
     data["sample_date"] = data["sample_date"] or date.today()
+    data["farm_id"] = _owned_farm_id(db, farmer, data.get("farm_id"))
     test = SoilTest(farmer_id=farmer.id, **data)
     db.add(test)
     db.commit()
@@ -54,10 +67,13 @@ def list_tests(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     search: str | None = Query(None, max_length=80, description="Matches sample label or location"),
+    farm_id: int | None = Query(None, ge=1, description="Only tests recorded for this farm"),
     sort: Literal["newest", "oldest", "sample_date_desc", "sample_date_asc"] = "newest",
     farmer: Farmer = Depends(get_current_farmer), db: Session = Depends(get_db),
 ):
     query = select(SoilTest).where(SoilTest.farmer_id == farmer.id)
+    if farm_id is not None:
+        query = query.where(SoilTest.farm_id == farm_id)
     if search and search.strip():
         # Escape LIKE wildcards so user input is matched literally.
         escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -76,12 +92,15 @@ def list_tests(
     return SoilTestPage(total=total, limit=limit, offset=offset, items=[to_out(t, counts.get(t.id, 0)) for t in tests])
 
 
-def compute_stats(db: Session, farmer_id: int) -> SoilTestStats:
+def compute_stats(db: Session, farmer_id: int, farm_id: int | None = None) -> SoilTestStats:
     cols = []
     for m in MEASURES:
         c = getattr(SoilTest, m)
         cols += [func.avg(c), func.min(c), func.max(c)]
-    row = db.execute(select(func.count(SoilTest.id), *cols).where(SoilTest.farmer_id == farmer_id)).one()
+    stmt = select(func.count(SoilTest.id), *cols).where(SoilTest.farmer_id == farmer_id)
+    if farm_id is not None:
+        stmt = stmt.where(SoilTest.farm_id == farm_id)
+    row = db.execute(stmt).one()
     blocks = {}
     for i, m in enumerate(MEASURES):
         avg, mn, mx = row[1 + i * 3: 4 + i * 3]
@@ -107,6 +126,7 @@ def update_test(test_id: int, body: SoilTestIn, farmer: Farmer = Depends(get_cur
     test = get_owned_test(db, farmer, test_id)
     data = body.model_dump()
     data["sample_date"] = data["sample_date"] or test.sample_date
+    data["farm_id"] = _owned_farm_id(db, farmer, data.get("farm_id"))
     for key, value in data.items():
         setattr(test, key, value)
     db.commit()

@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
 from .database import check_database
-from .routers import auth, dashboard, images, soil_tests
+from .routers import analysis, auth, dashboard, farms, images, soil_tests, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("soil")
@@ -34,7 +34,11 @@ Scope notes: image preprocessing is classical OpenCV, **not** an AI model, and n
 async def lifespan(app: FastAPI):
     settings.storage_dir.mkdir(parents=True, exist_ok=True)
     if settings.secret_key_is_temporary:
-        log.warning("SECRET_KEY is not set in .env - using a temporary key; logins reset when the server restarts.")
+        log.warning(
+            "SECRET_KEY is not set in .env - using a temporary key for this process. "
+            "Logins reset whenever the server restarts, and if you run more than one "
+            "worker each gets a DIFFERENT key, so sign-ins will fail at random. "
+            "Set SECRET_KEY before deploying.")
     ok, info = check_database()
     if ok:
         log.info("Connected to %s", info)
@@ -127,9 +131,12 @@ async def guard_and_headers(request: Request, call_next):
 
 
 app.include_router(auth.router)
+app.include_router(farms.router)
 app.include_router(soil_tests.router)
 app.include_router(images.router)
+app.include_router(analysis.router)
 app.include_router(dashboard.router)
+app.include_router(voice.router)
 
 # ---------- Frontend (single-page app served by the same server) ----------
 app.mount("/static", StaticFiles(directory=settings.frontend_dir), name="static")
@@ -138,6 +145,24 @@ app.mount("/static", StaticFiles(directory=settings.frontend_dir), name="static"
 @app.get("/", include_in_schema=False)
 def index():
     return FileResponse(settings.frontend_dir / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    """Served from the root so the worker's scope covers the whole app.
+
+    A worker served from /static/ could only control /static/, which would leave
+    navigations uncached and the PWA uninstallable.
+    """
+    return FileResponse(settings.frontend_dir / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest():
+    return FileResponse(settings.frontend_dir / "manifest.webmanifest",
+                        media_type="application/manifest+json",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/{path:path}", include_in_schema=False)

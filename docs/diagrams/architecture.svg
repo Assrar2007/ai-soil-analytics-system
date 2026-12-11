@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 860" width="1180" height="860" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b6257"/>
+    </marker>
+    <marker id="arrowMuted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#a89c8c"/>
+    </marker>
+  </defs>
+
+  <rect width="1180" height="860" fill="#f4f3ee"/>
+
+  <text x="40" y="48" font-size="25" font-weight="700" fill="#2b221b">AI-Powered Soil Analytics System — Architecture</text>
+  <text x="40" y="74" font-size="14" fill="#6b6257">FastAPI + PostgreSQL + OpenCV. Browser client is a plain-JavaScript progressive web app, no build step.</text>
+
+  <!-- ===== Client ===== -->
+  <rect x="40" y="100" width="300" height="296" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="40" y="100" width="300" height="34" rx="10" fill="#2b221b"/>
+  <rect x="40" y="124" width="300" height="10" fill="#2b221b"/>
+  <text x="56" y="123" font-size="14" font-weight="700" fill="#ffffff">Client — browser (installable PWA)</text>
+
+  <rect x="58" y="150" width="264" height="44" rx="6" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="70" y="169" font-size="13" font-weight="600" fill="#2b221b">app.js — shell, auth, farms, tests</text>
+  <text x="70" y="186" font-size="11.5" fill="#6b6257">hash router · render sequencing · camera capture</text>
+
+  <rect x="58" y="202" width="264" height="44" rx="6" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="70" y="221" font-size="13" font-weight="600" fill="#2b221b">advisory.js — analysis, crops, trends</text>
+  <text x="70" y="238" font-size="11.5" fill="#6b6257">inline SVG charts, no chart library</text>
+
+  <rect x="58" y="254" width="128" height="44" rx="6" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="70" y="273" font-size="12.5" font-weight="600" fill="#2b221b">i18n.js</text>
+  <text x="70" y="289" font-size="11" fill="#6b6257">en · hi · kn · ta</text>
+
+  <rect x="194" y="254" width="128" height="44" rx="6" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="206" y="273" font-size="12.5" font-weight="600" fill="#2b221b">voice.js</text>
+  <text x="206" y="289" font-size="11" fill="#6b6257">device speech only</text>
+
+  <rect x="58" y="306" width="264" height="44" rx="6" fill="#efe6d8" stroke="#d8c7a8"/>
+  <text x="70" y="325" font-size="12.5" font-weight="600" fill="#2b221b">sw.js — service worker + manifest</text>
+  <text x="70" y="341" font-size="10.5" fill="#6b6257">shell cached · /api never cached · cleared at logout</text>
+
+  <text x="58" y="374" font-size="11.5" fill="#8a7f72">Served over HTTPS in production;</text>
+  <text x="58" y="389" font-size="11.5" fill="#8a7f72">localhost is treated as secure for development.</text>
+
+  <!-- ===== API layer ===== -->
+  <rect x="400" y="100" width="330" height="296" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="400" y="100" width="330" height="34" rx="10" fill="#36603a"/>
+  <rect x="400" y="124" width="330" height="10" fill="#36603a"/>
+  <text x="416" y="123" font-size="14" font-weight="700" fill="#ffffff">FastAPI application (Uvicorn)</text>
+
+  <rect x="418" y="150" width="294" height="40" rx="6" fill="#eef3ec" stroke="#cfd6c6"/>
+  <text x="430" y="167" font-size="12.5" font-weight="600" fill="#2b221b">Middleware</text>
+  <text x="430" y="183" font-size="11" fill="#6b6257">request id · error handling · static files</text>
+
+  <rect x="418" y="198" width="294" height="40" rx="6" fill="#eef3ec" stroke="#cfd6c6"/>
+  <text x="430" y="215" font-size="12.5" font-weight="600" fill="#2b221b">security.py</text>
+  <text x="430" y="231" font-size="11" fill="#6b6257">PBKDF2-SHA256 (240k) · JWT HS256</text>
+
+  <text x="418" y="258" font-size="11.5" font-weight="700" fill="#6b6257">ROUTERS</text>
+  <rect x="418" y="266" width="140" height="30" rx="5" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="428" y="286" font-size="11.5" fill="#2b221b">auth · farmers</text>
+  <rect x="572" y="266" width="140" height="30" rx="5" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="582" y="286" font-size="11.5" fill="#2b221b">farms</text>
+  <rect x="418" y="302" width="140" height="30" rx="5" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="428" y="322" font-size="11.5" fill="#2b221b">soil_tests</text>
+  <rect x="572" y="302" width="140" height="30" rx="5" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="582" y="322" font-size="11.5" fill="#2b221b">images</text>
+  <rect x="418" y="338" width="294" height="30" rx="5" fill="#f0f2ec" stroke="#cfd6c6"/>
+  <text x="428" y="358" font-size="11.5" fill="#2b221b">analysis — advisory · trends · compare · report.pdf</text>
+
+  <!-- ===== Services ===== -->
+  <rect x="40" y="432" width="690" height="236" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="40" y="432" width="690" height="34" rx="10" fill="#5f4734"/>
+  <rect x="40" y="456" width="690" height="10" fill="#5f4734"/>
+  <text x="56" y="455" font-size="14" font-weight="700" fill="#ffffff">Service layer — backend/app/services/</text>
+
+  <rect x="58" y="482" width="200" height="54" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="70" y="501" font-size="12.5" font-weight="600" fill="#2b221b">image_validation.py</text>
+  <text x="70" y="517" font-size="11" fill="#6b6257">8 checks · EXIF orientation</text>
+  <text x="70" y="531" font-size="11" fill="#6b6257">read explicitly, not implied</text>
+
+  <rect x="270" y="482" width="200" height="54" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="282" y="501" font-size="12.5" font-weight="600" fill="#2b221b">preprocessing.py</text>
+  <text x="282" y="517" font-size="11" fill="#6b6257">resize · bilateral denoise</text>
+  <text x="282" y="531" font-size="11" fill="#6b6257">GrabCut · CLAHE · augment</text>
+
+  <rect x="482" y="482" width="230" height="54" rx="6" fill="#e9eff0" stroke="#c6d2d6"/>
+  <text x="494" y="501" font-size="12.5" font-weight="600" fill="#2b221b">deficiency.py  — ML</text>
+  <text x="494" y="517" font-size="11" fill="#6b6257">HistGradientBoosting + SHAP</text>
+  <text x="494" y="531" font-size="11" fill="#9a4a32">trained on synthetic data</text>
+
+  <rect x="58" y="546" width="200" height="54" rx="6" fill="#e9eff0" stroke="#c6d2d6"/>
+  <text x="70" y="565" font-size="12.5" font-weight="600" fill="#2b221b">soil_cnn.py  — ML</text>
+  <text x="70" y="581" font-size="11" fill="#6b6257">ResNet-50 / EfficientNet-B0</text>
+  <text x="70" y="595" font-size="11" fill="#9a4a32">no weights shipped</text>
+
+  <rect x="270" y="546" width="200" height="54" rx="6" fill="#e9eff0" stroke="#c6d2d6"/>
+  <text x="282" y="565" font-size="12.5" font-weight="600" fill="#2b221b">fusion.py</text>
+  <text x="282" y="581" font-size="11" fill="#6b6257">reliability-weighted</text>
+  <text x="282" y="595" font-size="11" fill="#9a4a32">refuses when image untrusted</text>
+
+  <rect x="482" y="546" width="230" height="54" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="494" y="565" font-size="12.5" font-weight="600" fill="#2b221b">crops · fertilizer · trends</text>
+  <text x="494" y="581" font-size="11" fill="#6b6257">16-crop table · stoichiometry</text>
+  <text x="494" y="595" font-size="11" fill="#6b6257">least-squares + noise floors</text>
+
+  <rect x="58" y="610" width="654" height="40" rx="6" fill="#f3efe7" stroke="#ddd3c2"/>
+  <text x="70" y="628" font-size="12.5" font-weight="600" fill="#2b221b">reports.py</text>
+  <text x="70" y="644" font-size="11" fill="#6b6257">ReportLab PDF — soil analysis and crop advisory, each embedding the same limitations notice as the screens</text>
+
+  <!-- ===== Storage column ===== -->
+  <rect x="790" y="100" width="350" height="180" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="790" y="100" width="350" height="34" rx="10" fill="#2f4858"/>
+  <rect x="790" y="124" width="350" height="10" fill="#2f4858"/>
+  <text x="806" y="123" font-size="14" font-weight="700" fill="#ffffff">PostgreSQL</text>
+
+  <rect x="808" y="148" width="150" height="30" rx="5" fill="#eef1f3" stroke="#cdd7dd"/>
+  <text x="818" y="168" font-size="11.5" fill="#2b221b">farmers  (7 cols)</text>
+  <rect x="972" y="148" width="150" height="30" rx="5" fill="#eef1f3" stroke="#cdd7dd"/>
+  <text x="982" y="168" font-size="11.5" fill="#2b221b">farms  (12 cols)</text>
+  <rect x="808" y="184" width="150" height="30" rx="5" fill="#eef1f3" stroke="#cdd7dd"/>
+  <text x="818" y="204" font-size="11.5" fill="#2b221b">soil_tests  (15)</text>
+  <rect x="972" y="184" width="150" height="30" rx="5" fill="#eef1f3" stroke="#cdd7dd"/>
+  <text x="982" y="204" font-size="11.5" fill="#2b221b">soil_images  (19)</text>
+
+  <text x="808" y="236" font-size="11" fill="#6b6257">farmers → farms  CASCADE</text>
+  <text x="808" y="252" font-size="11" fill="#6b6257">farms → soil_tests  SET NULL  (deleting a farm</text>
+  <text x="808" y="266" font-size="11" fill="#6b6257">never destroys its soil history)</text>
+
+  <rect x="790" y="300" width="350" height="96" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="790" y="300" width="350" height="34" rx="10" fill="#6b6257"/>
+  <rect x="790" y="324" width="350" height="10" fill="#6b6257"/>
+  <text x="806" y="323" font-size="14" font-weight="700" fill="#ffffff">Image storage — filesystem</text>
+  <text x="808" y="352" font-size="11.5" fill="#6b6257">STORAGE_DIR: original · processed · segmented</text>
+  <text x="808" y="368" font-size="11.5" fill="#6b6257">· comparison strip</text>
+  <text x="808" y="386" font-size="11" fill="#8a7f72">Not object storage. S3/GCS was specified but not built.</text>
+
+  <!-- ===== Model artefacts ===== -->
+  <rect x="790" y="432" width="350" height="236" rx="10" fill="#ffffff" stroke="#d9d5cb" stroke-width="1.5"/>
+  <rect x="790" y="432" width="350" height="34" rx="10" fill="#8a5a3b"/>
+  <rect x="790" y="456" width="350" height="10" fill="#8a5a3b"/>
+  <text x="806" y="455" font-size="14" font-weight="700" fill="#ffffff">Model artefacts — ml/</text>
+
+  <rect x="808" y="482" width="314" height="62" rx="6" fill="#eef3ec" stroke="#cfd6c6"/>
+  <text x="820" y="501" font-size="12.5" font-weight="600" fill="#2b221b">deficiency_gb.pkl  + .json</text>
+  <text x="820" y="517" font-size="11" fill="#6b6257">shipped · 96.75% on a synthetic test set</text>
+  <text x="820" y="533" font-size="11" fill="#9a4a32">trained_on_real_data: false</text>
+
+  <rect x="808" y="554" width="314" height="62" rx="6" fill="#f7eeea" stroke="#e2c7bb"/>
+  <text x="820" y="573" font-size="12.5" font-weight="600" fill="#2b221b">soil_cnn.pt</text>
+  <text x="820" y="589" font-size="11" fill="#9a4a32">NOT SHIPPED — no labelled dataset</text>
+  <text x="820" y="605" font-size="11" fill="#6b6257">train_soil_cnn.py builds it when one exists</text>
+
+  <text x="808" y="638" font-size="11" fill="#8a7f72">Each worker loads its own copy of the models,</text>
+  <text x="808" y="653" font-size="11" fill="#8a7f72">so worker count is bounded by memory.</text>
+
+  <!-- ===== Arrows ===== -->
+  <line x1="340" y1="230" x2="398" y2="230" stroke="#6b6257" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="344" y="222" font-size="10.5" fill="#6b6257">HTTPS / JSON</text>
+
+  <line x1="565" y1="396" x2="565" y2="430" stroke="#6b6257" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="730" y1="200" x2="788" y2="200" stroke="#6b6257" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="732" y="192" font-size="10.5" fill="#6b6257">SQLAlchemy</text>
+
+  <line x1="730" y1="350" x2="788" y2="350" stroke="#6b6257" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="730" y1="550" x2="788" y2="550" stroke="#6b6257" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="726" y="542" font-size="10.5" fill="#6b6257">loaded at start</text>
+
+  <!-- ===== Legend / honesty note ===== -->
+  <rect x="40" y="700" width="1100" height="120" rx="10" fill="#fdf7ea" stroke="#e3d4b0" stroke-width="1.5"/>
+  <text x="60" y="728" font-size="13.5" font-weight="700" fill="#2b221b">What this diagram deliberately does not show</text>
+  <text x="60" y="752" font-size="12" fill="#6b6257">There is no path from a photograph to a nutrient value. Images are validated, preprocessed and stored; nitrogen, phosphorus, potassium, pH,</text>
+  <text x="60" y="770" font-size="12" fill="#6b6257">organic matter and moisture enter the system only through the soil test form. The soil-type CNN would classify soil type from an image, not</text>
+  <text x="60" y="788" font-size="12" fill="#6b6257">nutrient levels — and it ships untrained, so fusion refuses to combine an image prediction with the soil-test prediction and says why.</text>
+  <text x="60" y="810" font-size="11.5" fill="#8a7f72">Red text marks a component whose status is weaker than it appears. Crop ranking, fertiliser calculation and trends are arithmetic, not models.</text>
+</svg>

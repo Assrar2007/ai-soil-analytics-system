@@ -1,0 +1,96 @@
+{
+  "trained_on": "SYNTHETIC data generated from published soil-test bands",
+  "is_real_data": false,
+  "warning": "These metrics describe synthetic data only. They say nothing about performance on real soil and must not be presented as a real result.",
+  "classes": [
+    "healthy",
+    "nitrogen_deficient",
+    "phosphorus_deficient",
+    "potassium_deficient",
+    "ph_imbalance",
+    "multiple_deficiency"
+  ],
+  "features": [
+    "nitrogen",
+    "phosphorus",
+    "potassium",
+    "ph",
+    "organic_matter",
+    "moisture"
+  ],
+  "samples": {
+    "train": 3840,
+    "validation": 959,
+    "test": 1201
+  },
+  "label_noise": 0.04,
+  "algorithm": "sklearn HistGradientBoostingClassifier",
+  "hyperparameters": {
+    "max_iter": 300,
+    "learning_rate": 0.08,
+    "max_depth": 4
+  },
+  "metrics_on_synthetic_test_set": {
+    "accuracy": 0.9675,
+    "macro_f1": 0.9675,
+    "per_class_f1": {
+      "healthy": 0.9576,
+      "nitrogen_deficient": 0.9703,
+      "phosphorus_deficient": 0.9673,
+      "potassium_deficient": 0.98,
+      "ph_imbalance": 0.965,
+      "multiple_deficiency": 0.965
+    }
+  },
+  "confusion_matrix": [
+    [
+      192,
+      2,
+      1,
+      0,
+      3,
+      1
+    ],
+    [
+      2,
+      196,
+      0,
+      1,
+      0,
+      1
+    ],
+    [
+      1,
+      3,
+      192,
+      0,
+      1,
+      3
+    ],
+    [
+      1,
+      2,
+      1,
+      196,
+      2,
+      1
+    ],
+    [
+      3,
+      0,
+      2,
+      0,
+      193,
+      3
+    ],
+    [
+      3,
+      1,
+      1,
+      0,
+      0,
+      193
+    ]
+  ],
+  "seed": 42
+}

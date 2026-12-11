@@ -1,0 +1,10 @@
+# End-to-end browser tests only (tests/e2e). Kept out of requirements-dev.txt so
+# that ordinary setup does not download a browser engine.
+#
+#   pip install -r requirements-e2e.txt
+#   python -m playwright install chromium
+#   python run.py                      (one terminal)
+#   python -m pytest tests/e2e -q      (another)
+-r requirements-dev.txt
+
+playwright==1.49.1

@@ -13,10 +13,15 @@ ORDER BY table_name;
 -- 2. Farmers (password hashes deliberately excluded)
 SELECT id, full_name, email, phone, location, created_at FROM farmers ORDER BY id;
 
+-- 2b. Farms
+SELECT id, farmer_id, name, village, district, area_acres, soil_type, irrigation_source, created_at
+FROM farms ORDER BY id;
+
 -- 3. Soil test records
-SELECT id, farmer_id, sample_label, sample_date, nitrogen, phosphorus, potassium,
-       ph, organic_matter, moisture, created_at
-FROM soil_tests ORDER BY id;
+SELECT t.id, t.farmer_id, f.name AS farm, t.sample_label, t.sample_date,
+       t.nitrogen, t.phosphorus, t.potassium, t.ph, t.organic_matter, t.moisture
+FROM soil_tests t LEFT JOIN farms f ON f.id = t.farm_id
+ORDER BY t.id;
 
 -- 4. Soil image records
 SELECT id, farmer_id, soil_test_id, original_filename, image_format, file_size_bytes,
@@ -30,8 +35,17 @@ JOIN farmers f ON f.id = i.farmer_id
 LEFT JOIN soil_tests t ON t.id = i.soil_test_id
 ORDER BY i.id;
 
+-- 5b. Per-farm soil summary
+SELECT f.id, f.name, count(t.id) AS soil_tests,
+       round(avg(t.nitrogen), 1) AS avg_n, round(avg(t.ph), 2) AS avg_ph,
+       max(t.sample_date) AS last_sampled
+FROM farms f LEFT JOIN soil_tests t ON t.farm_id = f.id
+GROUP BY f.id, f.name ORDER BY f.id;
+
 -- 6. OpenCV results stored as JSONB
 SELECT id,
+       preprocessing->>'orientation_applied' AS orientation_fix,
+       preprocessing->'segmentation'->>'foreground_ratio' AS foreground,
        quality->>'brightness_mean_0_255'   AS brightness,
        quality->>'sharpness_laplacian_var' AS sharpness,
        quality->'warnings'                 AS warnings,
@@ -42,5 +56,5 @@ FROM soil_images ORDER BY id;
 -- 7. Constraints (shows foreign keys and CHECK rules)
 SELECT conrelid::regclass AS table_name, conname, pg_get_constraintdef(oid) AS definition
 FROM pg_constraint
-WHERE conrelid::regclass::text IN ('farmers', 'soil_tests', 'soil_images')
+WHERE conrelid::regclass::text IN ('farmers', 'farms', 'soil_tests', 'soil_images')
 ORDER BY 1, 2;

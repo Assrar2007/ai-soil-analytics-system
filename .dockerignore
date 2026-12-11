@@ -1,0 +1,13 @@
+.git
+.github
+venv
+__pycache__
+*.pyc
+.pytest_cache
+storage/
+ml/data/
+ml/models/soil_cnn.pt
+ml/models/soil_cnn.json
+docs/screenshots/
+*.zip
+.env

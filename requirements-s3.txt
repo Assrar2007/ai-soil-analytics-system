@@ -1,0 +1,10 @@
+# Optional: S3-compatible object storage (AWS S3, Google Cloud Storage's
+# S3-compatible endpoint, MinIO, Cloudflare R2, DigitalOcean Spaces).
+#
+# Only needed when S3_BUCKET is set. With it unset the app stores images on
+# local disk and neither package is imported.
+boto3==1.44.23
+
+# moto implements the S3 protocol in-process, so backend/tests/test_storage_s3.py
+# exercises real bucket and key semantics rather than a mock of boto3.
+moto==5.2.7

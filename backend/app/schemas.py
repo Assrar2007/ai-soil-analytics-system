@@ -110,10 +110,91 @@ class TokenOut(BaseModel):
     farmer: FarmerOut
 
 
+# ---------- Farms ----------
+IRRIGATION_SOURCES = ["rainfed", "canal", "borewell", "well", "drip", "sprinkler", "tank", "other"]
+
+
+class FarmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    name: str = Field(min_length=1, max_length=80, examples=["North field"])
+    village: str | None = Field(default=None, max_length=120, examples=["Ozar"])
+    district: str | None = Field(default=None, max_length=120, examples=["Nashik"])
+    state: str | None = Field(default=None, max_length=120, examples=["Maharashtra"])
+    area_acres: float | None = Field(default=None, gt=0, le=100000, description="Area in acres")
+    soil_type: str | None = Field(default=None, max_length=60,
+                                  description="As reported by the farmer, e.g. black, red, alluvial")
+    irrigation_source: str | None = Field(default=None, max_length=40,
+                                          description=f"One of: {', '.join(IRRIGATION_SOURCES)}")
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Farm name cannot be blank")
+        return v
+
+    @field_validator("village", "district", "state", "soil_type", "notes")
+    @classmethod
+    def _opt(cls, v):
+        return _clean_optional(v)
+
+    @field_validator("irrigation_source")
+    @classmethod
+    def _irrigation(cls, v):
+        v = _clean_optional(v)
+        if v is None:
+            return None
+        v = v.lower()
+        if v not in IRRIGATION_SOURCES:
+            raise ValueError(f"Must be one of: {', '.join(IRRIGATION_SOURCES)}")
+        return v
+
+    @field_validator("area_acres")
+    @classmethod
+    def _area(cls, v):
+        return None if v is None else round(v, 2)
+
+
+class FarmOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    farmer_id: int
+    name: str
+    village: str | None
+    district: str | None
+    state: str | None
+    area_acres: float | None
+    soil_type: str | None
+    irrigation_source: str | None
+    notes: str | None
+    created_at: datetime
+    updated_at: datetime
+    soil_test_count: int = 0
+    image_count: int = 0
+    latest_sample_date: date | None = None
+
+
+class FarmPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[FarmOut]
+
+
+class FarmDetail(BaseModel):
+    farm: FarmOut
+    statistics: "SoilTestStats"
+    recent_tests: list["SoilTestOut"]
+
+
 # ---------- Soil tests ----------
 class SoilTestIn(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
+    farm_id: int | None = Field(default=None, ge=1, description="Id of one of your farms, or null")
     sample_label: str = Field(min_length=1, max_length=80, examples=["Plot A - north corner"])
     field_location: str | None = Field(default=None, max_length=120, examples=["Survey no. 42, Nashik"])
     sample_date: date | None = Field(default=None, description="Defaults to today. Cannot be in the future.")
@@ -159,6 +240,8 @@ class SoilTestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     farmer_id: int
+    farm_id: int | None = None
+    farm_name: str | None = None
     sample_label: str
     field_location: str | None
     sample_date: date

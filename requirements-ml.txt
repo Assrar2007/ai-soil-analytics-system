@@ -1,0 +1,8 @@
+# Optional: only needed to TRAIN or RUN the soil-type CNN (Week 4).
+# The application runs fine without these; it reports that the model is
+# unavailable instead. Install with:  pip install -r requirements-ml.txt
+-r requirements.txt
+torch==2.15.0
+torchvision==0.29.2
+scikit-learn==1.9.1
+shap==0.54.1

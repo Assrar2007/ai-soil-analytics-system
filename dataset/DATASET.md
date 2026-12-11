@@ -1,21 +1,76 @@
 # Soil image dataset
 
-## Current status, stated plainly
+## Current status
 
-**No external soil image dataset has been obtained for this project, and no dataset
-files are included in this submission.**
+**A dataset has been obtained, and the soil-type CNN is trained on it.**
 
-The mentor's task asks for soil dataset collection. What this project provides is a
-working, tested **collection and preparation process** (`dataset/tools/build_dataset.py`)
-plus this document describing how to run it and how to record the source and licence.
-It does not provide downloaded data, because:
+| | |
+|---|---|
+| Source | [Phantom-fs/Soil-Classification-Dataset](https://github.com/Phantom-fs/Soil-Classification-Dataset) (GitHub), "Orignal-Dataset" folder |
+| Obtained | 10 December 2026 |
+| Images | 1,189 JPEG, seven classes |
+| Licence | **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** |
+| Location in this project | `ml/data/soil_types/<class>/` (git-ignored; not redistributed here) |
 
-- No dataset was supplied with the project brief.
-- Public soil image datasets each carry their own licence and terms. Choosing one and
-  recording its licence correctly is a decision for you and your mentor, not something
-  that should be guessed.
-- Inventing a source, a file count or an accuracy figure would be dishonest, so nothing
-  of that kind appears anywhere in this project.
+### Licence obligations — read before reusing
+
+CC BY-NC 4.0 means **attribution is required** and **commercial use is not
+permitted**. This project is coursework, which is a non-commercial use. If this
+system is ever used commercially, this dataset and any model trained on it must
+be removed and replaced.
+
+Required citation:
+
+> Sheth, F., Mathur, P., Gupta, A. K., & Chaurasia, S. *An advanced artificial
+> intelligence framework integrating ensembled convolutional neural networks and
+> Vision Transformers for precise soil classification with adaptive fuzzy
+> logic-based crop recommendations.* Engineering Applications of Artificial
+> Intelligence.
+
+### Class distribution, and why it matters
+
+| Class | Images | Share |
+|---|---|---|
+| Arid | 284 | 23.9% |
+| Black | 255 | 21.4% |
+| Laterite | 219 | 18.4% |
+| Mountain | 201 | 16.9% |
+| Red | 109 | 9.2% |
+| Yellow | 69 | 5.8% |
+| Alluvial | 52 | 4.4% |
+| **Total** | **1,189** | |
+
+The largest class has **5.5x** the images of the smallest. Two consequences, both
+handled in `ml/tools/train_soil_cnn.py`:
+
+- The split is **stratified within each class**, so every class appears in train,
+  validation and test. A plain random split would leave alluvial with a handful of
+  test images, or none, and its score would swing between runs.
+- The loss is **weighted inversely to class frequency** (alluvial 3.30, arid 0.60),
+  so the model is not rewarded for ignoring the rare classes.
+
+Neither fixes the underlying problem: 52 alluvial images is too few. Alluvial F1 is
+**0.42** against 0.99 for black. More alluvial images is the single highest-value
+improvement available to this model.
+
+### What is weak about this dataset
+
+Stated plainly, because it bounds what the model's accuracy means:
+
+- **Provenance is unclear.** The curators state the images were "collected from
+  various online repositories". The original source, capture conditions and
+  copyright of individual images are not documented.
+- **Labels are not from soil scientists**, as far as the repository documents.
+- **No field or geography metadata**, so the test split cannot be held out by field.
+  Images from one location may appear in both train and test, which inflates
+  accuracy relative to what a new field would give.
+- **Capture conditions are unknown** — lighting, moisture and camera all vary in
+  undocumented ways.
+
+The CyAUG folder in the same repository contains 5,097 CycleGAN-generated images.
+**It is deliberately not used here.** Training and testing on synthetic images
+inflates accuracy — that is how the source paper reaches 99.6% and 100%, against
+89.32% on this original data.
 
 The `dataset/raw/` and `dataset/processed/` folders are therefore empty apart from
 placeholder files. **Fill in section 4 of this document once you have actually
@@ -69,18 +124,22 @@ Then run, from the project root with the virtual environment active:
 python dataset/tools/build_dataset.py
 ```
 
-Add `--dry-run` to validate without writing anything.
+Add `--dry-run` to validate without writing anything, or `--augment N` to also write
+N feature-preserving augmented copies of each image for a future training pipeline.
 
 The tool:
 
 - validates every file with the **same server-side checks** the upload API uses
   (extension, magic bytes, extension/content match, truncation, decodability, size),
 - rejects duplicates by SHA-256 checksum,
+- corrects orientation from the EXIF tag, so photos taken in portrait are not
+  processed sideways,
 - runs the **same OpenCV pipeline** the API uses (resize + centre crop to 512×512,
-  bilateral denoise, CLAHE on the L channel),
+  bilateral denoise, GrabCut background removal, CLAHE on the L channel),
+- writes a `_segmented.png` beside each processed image,
 - writes `dataset/processed/<label>/<label>__<name>.png`,
 - writes `dataset/metadata.csv` — one row per image with size, checksum, quality
-  metrics and colour statistics,
+  metrics, colour statistics, the EXIF orientation found and the foreground ratio,
 - writes `dataset/dataset_summary.json` — counts per label plus every rejection and
   its reason.
 
@@ -94,7 +153,8 @@ and does not check that a label is correct.
 
 The tool was tested on synthetic generated images (not soil photos) covering: valid
 JPEG and PNG files, a duplicate file, a text file renamed to `.jpg`, a `.txt` file, an
-empty folder, a missing folder, and `--dry-run`. In each case it behaved as described
+empty folder, a missing folder, `--dry-run`, `--augment`, and a JPEG carrying an
+EXIF rotation tag. In each case it behaved as described
 above. It has **not** been tested on real soil photographs, because none were available
 in the build environment.
 
