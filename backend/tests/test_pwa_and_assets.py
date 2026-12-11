@@ -137,3 +137,47 @@ def test_every_frontend_script_is_strict_mode():
             break
         assert first_statement == '"use strict";', (
             f"{name} must start with \"use strict\"; found {first_statement!r}")
+
+
+def test_every_script_the_page_loads_is_precached():
+    """The reverse of the check above, and the one that was missing.
+
+    `test_every_asset_the_worker_precaches_actually_exists` catches a stale
+    entry in SHELL_ASSETS. It cannot catch a NEW script added to index.html and
+    forgotten in sw.js - which happened with help.js: online it worked
+    perfectly, and offline the file simply was not there.
+
+    An offline-first app whose offline mode is missing a script is the kind of
+    defect nobody finds in a demo, because demos have network.
+    """
+    page = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    worker = (FRONTEND / "sw.js").read_text(encoding="utf-8")
+
+    listed = re.search(r"const SHELL_ASSETS = \[(.*?)\];", worker, re.S)
+    assert listed, "SHELL_ASSETS list not found in sw.js"
+    precached = set(re.findall(r'"([^"]+)"', listed.group(1)))
+
+    referenced = set(re.findall(r'<script[^>]+src="([^"]+)"', page))
+    referenced |= set(re.findall(r'<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"', page))
+    # Only local assets; a third-party URL is covered by its own test.
+    referenced = {u for u in referenced if u.startswith("/")}
+    assert referenced, "no local scripts or stylesheets found in index.html"
+
+    missing = sorted(referenced - precached)
+    assert not missing, (
+        "index.html loads these but sw.js does not precache them, so they are "
+        f"unavailable offline: {missing}"
+    )
+
+
+def test_the_worker_version_changes_when_the_asset_list_does():
+    """A new asset needs a new cache name, or clients keep serving the old list.
+
+    This cannot be checked automatically against history, so it asserts the
+    weaker property that a version exists and is not the placeholder. The real
+    discipline is in the comment: bump VERSION whenever SHELL_ASSETS changes.
+    """
+    worker = (FRONTEND / "sw.js").read_text(encoding="utf-8")
+    version = re.search(r'const VERSION = "([^"]+)"', worker)
+    assert version, "sw.js must declare a VERSION"
+    assert version.group(1) not in ("", "v0", "TODO")

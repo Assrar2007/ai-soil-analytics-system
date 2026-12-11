@@ -23,12 +23,36 @@ def _int(name: str, default: int) -> int:
         return default
 
 
+def normalise_database_url(url: str) -> str:
+    """Accept the DATABASE_URL shapes hosting platforms actually hand out.
+
+    Render, Heroku, Railway and Fly all supply `postgres://user:pass@host/db`.
+    SQLAlchemy 2 removed the `postgres` dialect name, so that exact string
+    fails at startup with:
+
+        Can't load plugin: sqlalchemy.dialects:postgres
+
+    which reads like a missing dependency rather than a URL that needs one
+    word changed. Normalising here means the same value works whether it came
+    from a hosting platform or from a hand-written .env.
+
+    `postgresql://` without a driver is also normalised, so the driver this
+    project pins (psycopg2) is the one used rather than whatever SQLAlchemy
+    happens to default to.
+    """
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + url[len("postgresql://"):]
+    return url
+
+
 class Settings:
     def __init__(self) -> None:
-        self.database_url: str = os.getenv(
+        self.database_url: str = normalise_database_url(os.getenv(
             "DATABASE_URL",
             "postgresql+psycopg2://soil_user:CHANGE_ME@localhost:5432/soil_analytics",
-        )
+        ))
         secret = os.getenv("SECRET_KEY", "")
         if not secret or secret.startswith("CHANGE_ME"):
             # Safe fallback for a first run: random per process (logins reset on restart).

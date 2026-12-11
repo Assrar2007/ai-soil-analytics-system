@@ -1,15 +1,13 @@
 # Soil Analytics — container image.
 #
-# NOT YET BUILT. A Docker daemon was eventually started in the development
-# environment, but it could not reach Docker Hub to pull python:3.13-slim, so
-# this image has still never been built. What HAS been checked: buildkit parses
-# this file, and `docker compose config` resolves the compose stack cleanly.
+# BUILT AND RUN: 11 December 2026, GitHub Actions run #1, first attempt, 1m45s.
 #
-# The first real build happens in CI. .github/workflows/ci.yml has a `docker`
-# job that builds this image, runs it against a real PostgreSQL, and waits for
-# the health check to report the database connected - because "it builds" and
-# "it serves" are different claims. Push the repository and that job is the
-# evidence; until it has run green, treat this file as unverified.
+# It was not built during development - the sandbox could not reach Docker Hub
+# to pull python:3.13-slim. The `docker` job in .github/workflows/ci.yml does
+# it instead, and it does not only build: it starts the container against a
+# real PostgreSQL and waits for this HEALTHCHECK to report the database
+# connected, because "it builds" and "it serves" are different claims. Both
+# passed.
 
 FROM python:3.13-slim AS runtime
 
@@ -27,8 +25,28 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Dependencies first, so a code change does not reinstall them.
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+#
+# INSTALL_ML decides whether PyTorch comes along:
+#
+#   false (default)  ~400 MB image. The soil-type CNN reports unavailable and
+#                    Grad-CAM returns 409 - every other feature works. This is
+#                    what CI builds, because pulling torch on every run would
+#                    add minutes for no extra coverage.
+#   true             ~3 GB image, and the CNN works. This is what a real
+#                    deployment needs:
+#                        docker build --build-arg INSTALL_ML=true -t soil .
+#
+# Deploying with INSTALL_ML=false and wondering why soil-type classification is
+# missing is the obvious trap, so the startup log says which build this is.
+ARG INSTALL_ML=false
+
+COPY requirements.txt requirements-ml.txt ./
+RUN pip install --no-cache-dir -r requirements.txt && \
+    if [ "$INSTALL_ML" = "true" ]; then \
+        pip install --no-cache-dir -r requirements-ml.txt; \
+    fi
+
+ENV SOIL_IMAGE_HAS_ML=${INSTALL_ML}
 
 COPY backend/ backend/
 COPY frontend/ frontend/
@@ -46,9 +64,22 @@ ENV HOST=0.0.0.0 PORT=8000 STORAGE_DIR=/app/storage
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8000/api/health | grep -q '"database":"ok"' || exit 1
+  CMD curl -fsS "http://127.0.0.1:${PORT:-8000}/api/health" | grep -q '"database":"ok"' || exit 1
 
-# Two workers is a starting point. Each holds its own copy of the loaded
-# models, so raise it only alongside the memory available.
-CMD ["python", "-m", "uvicorn", "backend.app.main:app", \
-     "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# PORT and WEB_CONCURRENCY are read at RUN time, not build time, because
+# platforms-as-a-service assign the port themselves and refuse a container that
+# does not bind it. Render, for example, injects $PORT and marks a deploy
+# failed with "no open ports detected" if the app listens somewhere else. A
+# hard-coded --port 8000 works on a VM and fails there.
+#
+# WEB_CONCURRENCY defaults to 2. Set it to 1 on a small instance: each worker
+# holds its own copy of every loaded model, so two workers on a 512 MB plan are
+# killed by the OOM reaper mid-request.
+ENV PORT=8000
+ENV WEB_CONCURRENCY=2
+
+# Shell form, so the variables expand; `exec` so uvicorn becomes PID 1 and
+# receives SIGTERM directly, which is what makes a restart shut down cleanly
+# rather than being killed after the grace period.
+CMD exec python -m uvicorn backend.app.main:app \
+      --host 0.0.0.0 --port "${PORT}" --workers "${WEB_CONCURRENCY}"

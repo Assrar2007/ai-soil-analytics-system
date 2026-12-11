@@ -407,7 +407,7 @@ async function trendsPage(params) {
   const charts = Object.entries(data.measures).map(([key, m]) => `
     <article class="panel chart-card">
       <div class="panel-head">
-        <h3><span class="measure-key" style="background:${colours[key]}"></span>${esc(t("m." + key))}</h3>
+        <h3><span class="measure-key" style="background:${colours[key]}"></span>${esc(t("m." + key))}${help(key)}</h3>
         ${directionBadge(m.direction)}
       </div>
       ${lineChart(data.series[key], { unit: m.unit, colour: colours[key] })}
@@ -498,7 +498,7 @@ function regressionBlock(m) {
     const range = p.latest_years === null
       ? `earliest ~${fmt(p.earliest_years, 1)} yr`
       : `${fmt(p.earliest_years, 1)}–${fmt(p.latest_years, 1)} yr`;
-    proj = `<p style="font-size:12px;margin-top:6px"><strong>Reaches ${fmt(p.threshold, 2)}
+    proj = `<p style="font-size:12px;margin-top:6px">${help("projection")}<strong>Reaches ${fmt(p.threshold, 2)}
       in ~${fmt(p.years, 1)} years</strong> <small class="muted">(${esc(range)})</small><br>
       <span class="muted">${esc(p.description)}</span></p>`;
   }
@@ -511,9 +511,9 @@ function regressionBlock(m) {
   return `
     <div class="reg-block" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">
       <dl class="kv" style="font-size:12px">
-        <dt>Fitted slope</dt><dd>${fmt(r.slope_per_year, 3)} ${esc(m.unit)}/yr
+        <dt>Fitted slope${help("confidence_interval")}</dt><dd>${fmt(r.slope_per_year, 3)} ${esc(m.unit)}/yr
           <small class="muted">(95% CI ${fmt(r.slope_ci_per_year[0], 3)} – ${fmt(r.slope_ci_per_year[1], 3)})</small></dd>
-        <dt>Fit</dt><dd>p = ${fmt(r.p_value, 4)}, R² = ${fmt(r.r_squared, 2)}, n = ${r.readings}</dd>
+        <dt>Fit${help("p_value")}${help("r_squared")}</dt><dd>p = ${fmt(r.p_value, 4)}, R² = ${fmt(r.r_squared, 2)}, n = ${r.readings}</dd>
         ${f}
       </dl>
       ${proj}${robust}

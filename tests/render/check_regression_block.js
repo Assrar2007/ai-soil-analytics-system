@@ -14,6 +14,8 @@ const body = src.slice(start, end);
 // The helpers it depends on, matching the app's own behaviour.
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function fmt(v,d){return v==null||Number.isNaN(v)?'—':Number(v).toFixed(d);}
+// help() comes from help.js, which the page loads before advisory.js.
+function help(){return '<button class="help-btn"></button>';}
 eval(body);
 
 const data = JSON.parse(fs.readFileSync(process.argv[2] || require('path').join(__dirname,'fixture_trends.json'),'utf8'));

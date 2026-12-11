@@ -554,27 +554,36 @@ farmers ──┬──< farms ──< soil_tests ──< soil_images
     implementation, with nothing written to local disk. No AWS or GCS credentials exist
     in this project, so it has never touched a real bucket. Local disk remains the
     default. See `docs/DEPLOYMENT.md` section 9.
-11. **The Dockerfile and CI workflow have never been executed.** No Docker daemon was
-    available in the development environment, and the GitHub Actions workflow has not
-    run on GitHub. Both were written against commands that pass locally; treat the
-    first run of each as the real test.
-12. **The `.bat` files could not be tested.** They were written on Linux, where there is
+11. **Deployed to Render on the free plan — without the CNN.** 512 MB of RAM cannot
+    hold PyTorch, so `INSTALL_ML=false` there and the API reports the soil-type model
+    unavailable, exactly as it does on any machine without torch. Uploaded photographs
+    also do not survive a redeploy, because they sit on the container's own disk. An
+    Azure VM was attempted first and blocked: the student subscription has no deployable
+    VM size in any region its policy allows. See `docs/RENDER.md` and `docs/AZURE.md`.
+12. **The Docker image and CI pipeline run; a full-feature cloud deployment is still
+    untested.** CI
+    run #1 on 11 December 2026 passed on the first attempt, and a `compose` job now
+    brings the full stack up, writes and reads a record through it, and restarts the
+    app to prove the named volumes hold. What has never been done is deploying to a
+    real cloud: S3 storage is tested against the S3 protocol with `moto`, never
+    against real AWS or GCS with real IAM credentials.
+13. **The `.bat` files could not be tested.** They were written on Linux, where there is
     no `cmd.exe`. The underlying commands are all verified; if a `.bat` file misbehaves,
     the manual commands in sections 2 to 4 work.
-13. **Lighthouse was measured on the login page only** (PWA 100, Performance 96 — see
+14. **Lighthouse was measured on the login page only** (PWA 100, Performance 96 — see
     `docs/LIGHTHOUSE.md`). Lighthouse runs unauthenticated, so the dashboard, analysis
     and advisory screens were not audited and would score lower. It has also never run
     on a physical low-end Android device, so camera latency and thermal behaviour there
     remain unknown.
-14. **Sarvam AI voice works, verified live on 11 December 2026.** Its 25 automated
+15. **Sarvam AI voice works, verified live on 11 December 2026.** Its 25 automated
     tests still mock the HTTP layer, because they must run without a key and without
     network access — so the tests prove the request shape and every failure path, and
     the live run proves Sarvam accepts it. Cloud speech needs `SARVAM_API_KEY` in
     `.env`; without one the browser voice is used, and on many devices that means no
     Kannada or Tamil. See `docs/VOICE.md`.
-15. **Fonts load from Google Fonts.** Offline, the interface falls back to a system font
+16. **Fonts load from Google Fonts.** Offline, the interface falls back to a system font
     and looks slightly different. Nothing breaks.
-16. **Single user per browser session,** and images are served through the API rather
+17. **Single user per browser session,** and images are served through the API rather
     than a CDN, so a page with many large images loads slowly.
 
 ---

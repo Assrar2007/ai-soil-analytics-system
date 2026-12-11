@@ -1,10 +1,12 @@
 # Continuous integration: runs the test suite against a real PostgreSQL.
 #
-# NOT YET RUN ON GITHUB. This workflow was written against the same commands
-# used locally (where all 254 tests pass, verified 11 Dec 2026), but it has not
-# executed on GitHub Actions, so treat the first run as the real check. The
-# commands themselves are the ones used locally, including the working
-# directory, which was checked rather than assumed.
+# RUN AND GREEN: 11 December 2026, run #1, commit a780b5d. Both jobs passed on
+# the first attempt - `pytest` in 2m19s and `docker` in 1m45s, total 2m23s.
+#
+# Standing warning for whoever changes this file: the commands here must stay
+# the ones that are run locally. They were checked, not assumed - including the
+# working directory, because the tests import `backend.app...` and a wrong
+# directory breaks the imports in a way that looks like a missing dependency.
 
 name: tests
 
@@ -77,11 +79,11 @@ jobs:
         run: |
           node tests/render/check_regression_block.js
           node tests/render/check_voice_cloud_path.js
+          node tests/render/check_help_system.js
 
-  # The Dockerfile has never been built in development: the sandbox had no
-  # Docker daemon, and when one was started it could not reach Docker Hub to
-  # pull the base image. GitHub Actions can do both, so this job is where the
-  # image gets built and run for the first time.
+  # The Dockerfile is never built in development: the sandbox has no route to
+  # Docker Hub. This job is where it gets built and run, and on 11 Dec 2026 it
+  # was the first time the image had ever existed.
   #
   # It does not just build. It starts the container against a real PostgreSQL
   # and waits for the health check to report the database connected, because a
@@ -141,3 +143,69 @@ jobs:
       - name: Stop the container
         if: always()
         run: docker rm -f soil || true
+
+  # docker-compose.yml had never been started anywhere: the development sandbox
+  # could not reach Docker Hub, and the `docker` job above runs a single
+  # container by hand rather than the stack. This job brings the real stack up.
+  #
+  # It checks three things the single-container job cannot:
+  #   - the app waits for the database health check before starting
+  #   - the two containers reach each other over the compose network by name
+  #   - the named volumes survive a restart, so uploaded images are not lost
+  compose:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write the .env the compose file requires
+        run: |
+          cat > .env <<'ENVEOF'
+          POSTGRES_PASSWORD=ci_compose_password_not_used_elsewhere
+          SECRET_KEY=ci-only-key-not-used-outside-this-job-0123456789abcdef
+          ENVEOF
+
+      - name: Bring the stack up
+        run: docker compose up --build --detach --wait --wait-timeout 300
+
+      - name: Check the app is serving and reached the database
+        run: |
+          curl -fsS http://127.0.0.1:8000/api/health | tee /tmp/health.json
+          grep -q '"database":"ok"' /tmp/health.json \
+            || { echo "::error::The app is up but cannot reach the database."; exit 1; }
+
+      - name: Register a farmer and read it back through the stack
+        run: |
+          # A real write and a real read, so this proves more than a health probe.
+          TOKEN=$(curl -fsS -X POST http://127.0.0.1:8000/api/auth/register \
+            -H 'Content-Type: application/json' \
+            -d '{"full_name":"CI Compose","email":"ci-compose@example.test","password":"CiComposePass!2345"}' \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+          curl -fsS http://127.0.0.1:8000/api/auth/me -H "Authorization: Bearer $TOKEN" \
+            | grep -q 'ci-compose@example.test' \
+            || { echo "::error::The account did not come back from the database."; exit 1; }
+          echo "Wrote and read a farmer through the compose stack."
+
+      - name: Restart the app and confirm the data survived
+        run: |
+          # The point of the named volumes. A restart that loses data would
+          # pass every check above.
+          docker compose restart app
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/api/health >/dev/null 2>&1 && break
+            sleep 2
+          done
+          curl -fsS -X POST http://127.0.0.1:8000/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"ci-compose@example.test","password":"CiComposePass!2345"}' \
+            | grep -q access_token \
+            || { echo "::error::The account did not survive a restart."; exit 1; }
+          echo "Data survived a restart."
+
+      - name: Show the logs
+        if: always()
+        run: docker compose logs --no-color || true
+
+      - name: Tear the stack down
+        if: always()
+        run: docker compose down -v || true

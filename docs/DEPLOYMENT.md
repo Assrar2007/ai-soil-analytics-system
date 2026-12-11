@@ -8,9 +8,9 @@ Being precise about this matters more than the instructions themselves.
 |---|---|
 | `python run.py` (development, single worker) | **Run and tested.** This is how the project was developed. |
 | `uvicorn backend.app.main:app --workers 2` (production mode) | **Run and tested.** Health check, static files and the service worker route were all verified serving under two workers. |
-| `Dockerfile` | **Never built.** A daemon was eventually started in development, but it could not reach Docker Hub to pull the base image. Buildkit parses the file; that is all that has been checked. CI now has a job that builds and runs it. |
-| `docker-compose.yml` | **Validated, never started.** `docker compose config` resolves the whole stack cleanly — which caught a real defect: the file requires `POSTGRES_PASSWORD` and `.env.example` did not define it, so a first `docker compose up` would have failed. Now fixed and re-validated. |
-| `.github/workflows/ci.yml` | **Never run on GitHub.** It runs the same commands that pass locally, plus a `docker` job that builds the image and waits for its health check. The first GitHub Actions run is the real test, and it is the cheapest evidence available — about four minutes after a push. |
+| `Dockerfile` | **Built and run — 11 Dec 2026, CI run #1, 1m 45s, first attempt.** Not merely built: the container was started against a real PostgreSQL and its `HEALTHCHECK` reported `"database":"ok"`, and the root page was fetched to confirm it serves. |
+| `docker-compose.yml` | **Brought up in CI.** The `compose` job runs `docker compose up --wait`, registers a farmer through the API, reads it back, and restarts the app container to prove the named volumes hold the data. Validation beforehand caught a real defect: the file requires `POSTGRES_PASSWORD` and `.env.example` did not define it, so a first `up` would have failed. |
+| `.github/workflows/ci.yml` | **Run and green — 11 Dec 2026, run #1, commit `a780b5d`.** Both jobs passed first time: `pytest` (2m 19s) and `docker` (1m 45s), 2m 23s total. |
 | S3 object storage | **Tested against the S3 protocol, never against AWS.** 23 tests run the real endpoints against `moto`, an in-process S3 implementation. No AWS or GCS credentials exist in this project and the development sandbox has no route to either, so "protocol-correct" is as far as this goes. See section 9. |
 | HTTPS / reverse proxy | **Not set up.** The configuration below is a reference, not something that has been stood up. |
 

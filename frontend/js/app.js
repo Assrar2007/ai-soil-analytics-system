@@ -322,7 +322,7 @@ function field(name, label, type = "text", o = {}) {
     : `<input id="f-${name}" name="${name}" type="${type}" value="${esc(o.value ?? "")}" ${o.autocomplete ? `autocomplete="${o.autocomplete}"` : ""} ${o.required ? "required" : ""} ${attrs} aria-describedby="e-${name}">`;
   return `
   <div class="field" data-field="${name}">
-    <label for="f-${name}">${o.key ? `<span class="measure-key" style="background:${o.key}"></span>` : ""}${esc(label)}</label>
+    <label for="f-${name}">${o.key ? `<span class="measure-key" style="background:${o.key}"></span>` : ""}${esc(label)}${help(name)}</label>
     ${o.unit ? `<div class="input-wrap">${input}<span class="unit">${esc(o.unit)}</span></div>` : input}
     ${o.hint ? `<span class="hint">${esc(o.hint)}</span>` : ""}
     <span class="field-error" id="e-${name}" role="alert"></span>
@@ -362,7 +362,7 @@ async function dashboardPage() {
     : `<div class="record-band empty">Your soil colour record appears here after you upload soil photos.</div>`;
 
   const avg = summary.averages;
-  const rows = MEASURES.map((m) => `<tr><td><span class="measure-key" style="background:${m.color}"></span>${m.label}</td>
+  const rows = MEASURES.map((m) => `<tr><td><span class="measure-key" style="background:${m.color}"></span>${m.label}${help(m.key)}</td>
       <td class="num">${fmt(avg[m.key].average)}</td><td class="num">${fmt(avg[m.key].minimum)}</td><td class="num">${fmt(avg[m.key].maximum)}</td><td class="muted">${m.unit}</td></tr>`).join("");
 
   if (stale(seq)) return;
@@ -771,7 +771,7 @@ async function testDetailPage(id) {
       </div>
     </div>
     <div class="measures">${MEASURES.map((m) => `<div class="measure" style="border-top-color:${m.color}">
-      <div class="label">${m.label}${status(m.key)}</div>
+      <div class="label">${m.label}${help(m.key)}${status(m.key)}</div>
       <div class="value">${fmt(test[m.key])}<small>${m.unit === "pH" ? "" : m.unit}</small></div></div>`).join("")}</div>
     ${test.notes ? `<section class="panel" style="margin-top:18px"><h3>Notes</h3><p style="margin-top:6px;white-space:pre-wrap">${esc(test.notes)}</p></section>` : ""}
     <div class="two-col" style="margin-top:18px">

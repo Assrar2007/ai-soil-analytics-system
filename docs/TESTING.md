@@ -334,3 +334,31 @@ behave identically there.
 What this does **not** cover: these are headless engines on a desktop. Real
 Safari on an iPhone and Chrome on a low-end Android handset remain untested —
 the camera capture path in particular, which needs a physical device.
+
+## Contextual help
+
+Nineteen help topics, in all four languages, covering the six soil measures and
+the statistics most likely to be misread: p-value, R², the confidence interval,
+and the degradation projection.
+
+Check by hand:
+
+1. Open a soil test. Each measure label has a small **i**. Press one — a panel
+   explains the measure and the band it falls in.
+2. Press **Escape**, then click elsewhere. Both close it, and focus returns to
+   the button that opened it.
+3. Switch to Kannada or Tamil and press **i** again. The help text is
+   translated, not left in English.
+4. Tab to an **i** with the keyboard and press Enter. It opens, and the Close
+   button receives focus.
+5. Go offline (DevTools → Network → Offline), reload, and press **i** again. It
+   still works: `help.js` is precached by the service worker.
+
+Automated: `node tests/render/check_help_system.js` asserts every declared
+topic has text in every language, that an unknown topic renders **no** button
+rather than an empty bubble, that the button is `type="button"` so it cannot
+submit the soil-test form it sits inside, and that hostile text is escaped.
+
+`backend/tests/test_pwa_and_assets.py` additionally asserts that every script
+`index.html` loads is precached by the service worker — the check that was
+missing when `help.js` was first added and worked online but not offline.

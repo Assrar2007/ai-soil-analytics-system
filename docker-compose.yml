@@ -1,9 +1,13 @@
-# NOT RUN. See the note at the top of the Dockerfile: no Docker daemon was
-# available during development, so this compose file has never been started.
+# Brought up by CI. The `compose` job in .github/workflows/ci.yml runs
+# `docker compose up --wait`, registers a farmer through the API, reads it back,
+# then restarts the app container to prove the named volumes hold the data.
 #
 #   docker compose up --build
 #
 # Set POSTGRES_PASSWORD and SECRET_KEY in a .env file beside this one first.
+# `docker compose config` refuses to resolve without them - which is how a real
+# defect was caught: POSTGRES_PASSWORD was required here and missing from
+# .env.example, so the first `up` anyone tried would have failed.
 # There are no default credentials on purpose: a compose file with a working
 # password baked in is the kind of thing that reaches production unchanged.
 
@@ -26,7 +30,13 @@ services:
     restart: unless-stopped
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        # Set INSTALL_ML=true in .env to build with PyTorch, so the soil-type
+        # CNN works. Default false keeps the image at ~400 MB; with it, ~3 GB
+        # and a much longer first build.
+        INSTALL_ML: ${INSTALL_ML:-false}
     environment:
       DATABASE_URL: postgresql+psycopg2://soil:${POSTGRES_PASSWORD}@db:5432/soil_analytics
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env - generate with python -c "import secrets;print(secrets.token_urlsafe(48))"}

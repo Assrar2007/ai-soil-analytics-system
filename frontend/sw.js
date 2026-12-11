@@ -15,7 +15,7 @@
    phone must not leave one farmer's data reachable by the next person.
 */
 
-const VERSION = "v6";
+const VERSION = "v7";
 const SHELL_CACHE = `soil-shell-${VERSION}`;
 const OFFLINE_URL = "/static/offline.html";
 
@@ -24,6 +24,7 @@ const SHELL_ASSETS = [
   "/static/css/styles.css",
   "/static/fonts/archivo-latin-wght-normal.woff2",
   "/static/js/i18n.js",
+  "/static/js/help.js",
   "/static/js/voice.js",
   "/static/js/pwa.js",
   "/static/js/app.js",

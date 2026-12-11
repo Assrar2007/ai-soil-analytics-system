@@ -1,0 +1,67 @@
+# Render blueprint.
+#
+# Render reads this file and creates the web service and the database itself,
+# so there are no forms to fill in and nothing to mistype. Point Render at this
+# repository as a Blueprint and it builds from the Dockerfile.
+#
+# NOT YET DEPLOYED. Written against Render's documented blueprint format and
+# the same Docker image CI builds and runs, but this file has never been
+# applied. Treat the first deploy as the real test.
+#
+# WHAT WORKS ON THE FREE PLAN, AND WHAT DOES NOT:
+#
+#   Works: soil tests, the OpenCV pipeline, the deficiency model with SHAP,
+#   crop advisory, fertiliser arithmetic, PDF reports, trends and the
+#   degradation regression, four languages, Sarvam voice, the PWA.
+#
+#   Does NOT work: the soil-type CNN, Grad-CAM, and fused predictions. The free
+#   instance has 512 MB of RAM and PyTorch needs roughly a gigabyte before a
+#   model is even loaded, so INSTALL_ML stays false and the API reports the CNN
+#   unavailable — exactly as it does on a machine without torch installed.
+#   Nothing is faked; the endpoints answer honestly.
+#
+#   Also note: uploaded images are written to the container's own disk, which
+#   Render replaces on every deploy. Soil tests survive in PostgreSQL; the
+#   photographs do not. Attach a Render disk, or set S3_BUCKET, to keep them.
+
+services:
+  - type: web
+    name: soil-analytics
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      # Render injects PORT itself; the Dockerfile binds whatever it is given.
+
+      # One worker, not two. Each worker holds its own copy of every loaded
+      # model, and two of them do not fit in 512 MB.
+      - key: WEB_CONCURRENCY
+        value: 1
+
+      # Build without PyTorch. Setting this true produces a ~3 GB image that
+      # will not start on the free plan.
+      - key: INSTALL_ML
+        value: false
+
+      - key: DATABASE_URL
+        fromDatabase:
+          name: soil-analytics-db
+          property: connectionString
+
+      # Generated once by Render and kept. Changing it logs everyone out.
+      - key: SECRET_KEY
+        generateValue: true
+
+      # Optional: paste a Sarvam key in the Render dashboard to enable cloud
+      # speech. Left unset, the browser voice is used, which on many devices
+      # means no Kannada or Tamil.
+      - key: SARVAM_API_KEY
+        sync: false
+
+databases:
+  - name: soil-analytics-db
+    plan: free
+    databaseName: soil_analytics
+    user: soil_user
