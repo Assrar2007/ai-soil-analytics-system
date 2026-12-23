@@ -749,10 +749,10 @@ async function renderClassification(imageId) {
           <span class="badge warn">No trained weights</span></div>
         <div class="notice warn">${esc(c.note || t("warn.not_trained"))}</div>
         <p class="muted" style="margin-top:12px;font-size:13.5px">
-          The classifier, the training script and the Grad-CAM explainer are all implemented.
-          What is missing is a labelled dataset of soil photographs to train on. Until one is
-          available and the model is trained, this panel reports no prediction rather than
-          showing a number that would mean nothing.</p>
+          The classifier, the training script and the Grad-CAM explainer are all implemented,
+          and the model has been trained. Its weights are not stored in the repository, so this
+          server does not have them. Until they are deployed here, this panel reports no
+          prediction rather than showing a number that would mean nothing.</p>
         <p class="muted" style="margin-top:8px;font-size:13.5px">
           To train it: <code>python ml/tools/train_soil_cnn.py --raw ml/data/soil_types</code>
           with at least 30 images per soil type.</p>

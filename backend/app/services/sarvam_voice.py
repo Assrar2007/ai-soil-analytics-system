@@ -102,9 +102,8 @@ def status() -> dict:
         # and without network access.
         "verified_against_live_api": True,
         "first_live_call": "2026-12-11",
-        "note": ("Written against Sarvam's published API reference and covered by tests "
-                 "that mock the HTTP layer. It has not been run against the live service "
-                 "from this project, so the first real call is the first real proof. "
+        "note": ("Verified against the live Sarvam API on 2026-12-11. The automated tests "
+                 "mock the HTTP layer so they run without a key or network access. "
                  "Browser speech synthesis remains the fallback.")
         if configured() else
         ("No SARVAM_API_KEY is set, so cloud speech is off and the browser's own voice "

@@ -6,8 +6,8 @@ requests. What it does prove is that the request we build matches Sarvam's
 published reference, that every failure falls back rather than crashing, and
 that the API key never escapes into a response or a log.
 
-The first call with a real key is the first real proof, and `/api/voice/status`
-says so with `verified_against_live_api: false`.
+The live service was verified separately, with a real key, on 2026-12-11;
+`/api/voice/status` reports that as `verified_against_live_api: true`.
 """
 from __future__ import annotations
 

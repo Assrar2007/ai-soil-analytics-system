@@ -42,6 +42,8 @@ services:
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env - generate with python -c "import secrets;print(secrets.token_urlsafe(48))"}
       STORAGE_DIR: /app/storage
       TOKEN_EXPIRE_HOURS: ${TOKEN_EXPIRE_HOURS:-12}
+      # Optional. Without it the browser's own voice reads advice aloud.
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
     volumes:
       - storage:/app/storage
     ports:

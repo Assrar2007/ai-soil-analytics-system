@@ -77,7 +77,7 @@ echo  [4/5] Committing...
 git diff --cached --quiet
 if not errorlevel 1 goto :nothing_to_do
 
-git commit -m "Weeks 4-8: trained CNN (86.11%%), regression predictor, Sarvam voice, S3 storage, 254 tests"
+git commit -m "Presentation demo data, Azure HTTPS config, phone layout fix, accurate model and voice status"
 if errorlevel 1 goto :commit_failed
 
 REM --- 5. Push ----------------------------------------------------------------

@@ -1,0 +1,6 @@
+# Caddy obtains and renews a Let's Encrypt certificate for this name by itself.
+# Use your VM's DNS name: Azure portal > public IP > Configuration > DNS name label.
+# Ports 80 and 443 must be open in the network security group.
+soil-analytics.eastasia.cloudapp.azure.com {
+    reverse_proxy app:8000
+}

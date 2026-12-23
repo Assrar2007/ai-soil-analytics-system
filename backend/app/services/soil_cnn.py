@@ -121,10 +121,20 @@ def model_available() -> bool:
 def model_info() -> dict:
     _load()
     if _model is None:
-        reason = ("No trained weights are present. The dataset has not been collected yet, so the "
-                  "model has never been trained.")
-        if WEIGHTS_PATH.is_file() and not torch_available():
+        # Three different situations, and saying the wrong one misleads: the model
+        # HAS been trained (see docs/MODEL_EVALUATION.md); its weights are simply
+        # not in the repository, so a fresh deployment does not have them.
+        if not WEIGHTS_PATH.is_file():
+            reason = ("No trained weights on this server. The model is trained offline with "
+                      "ml/tools/train_soil_cnn.py, and its weights (ml/models/soil_cnn.pt and "
+                      "soil_cnn.json) are not committed to the repository. Copy both files here "
+                      "to enable soil-type classification.")
+        elif not torch_available():
             reason = "Weights are present but PyTorch is not installed (requirements-ml.txt)."
+        else:
+            reason = ("Weights are present but could not be loaded. Check that soil_cnn.json "
+                      "sits beside soil_cnn.pt, because it records the architecture the weights "
+                      "were trained with. The server log has the full error.")
         return {
             "available": False,
             "reason": reason,

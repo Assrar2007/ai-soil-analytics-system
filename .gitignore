@@ -17,3 +17,6 @@ dataset/raw/*
 ml/models/soil_cnn.pt
 ml/models/soil_cnn.json
 ml/data/
+
+# Copies of licensed dataset photos kept for live demos (CC BY-NC 4.0, not redistributable).
+demo_photos/

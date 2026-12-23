@@ -12,11 +12,12 @@ A labelled soil image dataset, one folder per soil type:
     dataset/raw/red/*.jpg
     dataset/raw/yellow/*.jpg
 
-**This dataset has not been collected, so this script has never produced a real
-model.** It is complete and runnable, and the pipeline has been exercised on
-generated placeholder images to prove the code path works — but a model trained
-on placeholders tells you nothing about soil, and the script refuses to write
-weights from such a run unless you pass --allow-smoke-test.
+The dataset was obtained on 10 December 2026 (1,189 images, seven classes; source,
+licence and citation in dataset/DATASET.md) and this script trained the deployed
+EfficientNet-B0 model: 86.11% test accuracy, macro F1 0.80 (docs/MODEL_EVALUATION.md).
+The images and weights are not committed. A model trained on generated placeholder
+images tells you nothing about soil, so the script refuses to write weights from
+such a run unless you pass --allow-smoke-test.
 
 Aim for at least a few hundred images per class. Fewer than 30 per class and the
 script stops, because the result would not be worth the electricity.

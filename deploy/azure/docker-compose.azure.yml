@@ -1,0 +1,29 @@
+# Azure VM overlay: HTTPS through Caddy, and the trained soil-type CNN.
+#
+#   docker compose -f docker-compose.yml -f deploy/azure/docker-compose.azure.yml up -d
+#
+# Build with INSTALL_ML=true in .env so PyTorch is in the image (needs ~8 GB RAM;
+# a Standard B2s v2 is enough). The CNN weights are not in this repository:
+# copy ml/models/soil_cnn.pt AND ml/models/soil_cnn.json to the server first.
+# Without soil_cnn.json the loader builds the wrong architecture and fails.
+# See docs/AZURE.md.
+services:
+  app:
+    volumes:
+      - ./ml/models:/app/ml/models:ro
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/azure/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

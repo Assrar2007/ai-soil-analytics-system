@@ -14,10 +14,10 @@
    in an English accent.
 
    The interface states which engine actually spoke. That matters here: the
-   Sarvam path has been written against the published API reference and covered
-   by tests that mock the HTTP layer, but it has not been run against the live
-   service from this project. Claiming "Sarvam is speaking" when the browser
-   fell back would be exactly the kind of unverified claim this project avoids.
+   Sarvam path was verified against the live API on 2026-12-11, and is covered
+   by tests that mock the HTTP layer. Claiming "Sarvam is speaking" when the
+   browser fell back would be exactly the kind of unverified claim this project
+   avoids.
 
    What is guaranteed either way: the full advice is always on screen as text.
    Audio is an addition, never the only copy. */

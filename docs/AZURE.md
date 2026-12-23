@@ -178,21 +178,25 @@ no torch means the image was built with `INSTALL_ML=false`, so fix `.env` and
 Camera capture needs HTTPS on most browsers from a non-localhost origin, so
 **without this the Use camera button will not work for anyone but you.**
 
-Caddy gets a certificate automatically, given a DNS name. A free one comes with
-the VM — enable it under the VM's **DNS name** setting, giving something like
-`soil-demo.centralindia.cloudapp.azure.com`.
+This is how the live deployment at
+<https://soil-analytics.eastasia.cloudapp.azure.com> is set up. Caddy runs as a
+fourth container and gets a Let's Encrypt certificate by itself.
+
+1. **DNS name.** Portal → the VM's public IP → **Configuration** → DNS name
+   label. Azure keeps this name pointed at the VM even when a stop and start
+   changes its IP address.
+2. **Ports.** Network security group: allow inbound 80 and 443 from Any. Keep
+   22 limited to your own IP.
+3. **Hostname.** Put your DNS name in `deploy/azure/Caddyfile`.
+4. **Start with the Azure overlay**, which adds Caddy and mounts the CNN weights:
 
 ```bash
-sudo apt install -y caddy
-sudo tee /etc/caddy/Caddyfile >/dev/null <<'EOF'
-your-dns-name.region.cloudapp.azure.com {
-    reverse_proxy 127.0.0.1:8000
-}
-EOF
-sudo systemctl restart caddy
+docker compose -f docker-compose.yml -f deploy/azure/docker-compose.azure.yml up -d
+docker compose logs caddy | tail -15
 ```
 
-Then close port 8000 in the Azure network rules and leave 80 and 443 open.
+The app container stays bound to 127.0.0.1:8000, so only Caddy is reachable
+from outside. Port 80 redirects to 443.
 
 ---
 
@@ -209,6 +213,12 @@ a demonstration deployment and not a production one. Say so.
 
 ## Stopping the bill
 
-Portal → the VM → **Stop**. A deallocated VM costs only its disk, a few
-rupees a month. Start it again before a demonstration; the containers come back
-on their own because of `restart: unless-stopped`.
+Portal → the VM → **Stop**, and wait for **Stopped (deallocated)**. That ends
+the compute charge. The OS disk and the public IP keep billing while the VM is
+stopped: on the Azure for Students subscription this came to about ₹20 a day
+(₹87 over the first four days, of which compute was only ₹7.61). Only deleting
+the resource group brings the cost to zero.
+
+Start the VM again before a demonstration; the containers come back on their
+own because of `restart: unless-stopped`. If your home IP has changed, update
+the SSH rule's source before connecting.
